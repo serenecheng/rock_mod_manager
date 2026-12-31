@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/唱歌mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 local ENABLED = true
 local NSC_REQUEST_COMBAT = 7
@@ -67,11 +66,11 @@ function M.init(api)
   end
   
   api.ext.ticks[#api.ext.ticks + 1] = tick
-  local WSW = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end

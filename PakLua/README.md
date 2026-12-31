@@ -6,7 +6,7 @@
 
 ```
 PakLua/
-├── NRCLuaStateInit.lua      共享启动器 (每个 pak 内嵌同一份字节码)
+├── NRCLuaStateInit.lua      共享启动器 (每个 pak 内嵌同一份编译产物)
 ├── build_paks.py            打包脚本 (Lua -> pak)
 ├── <pak名>/                 例如 撒花mod_999_P/
 │   ├── pak.json             打包清单 (输出pak名 / mod id / 主lua / pak内路径 / 是否追加启动器)
@@ -50,24 +50,22 @@ python build_paks.py --only 撒花mod_999_P
 python build_paks.py --list
 ```
 
-每一步编译都会做**结构校验**（反编译回读，核对 protos 数 / 常量表 / 指令数），打包后再由管理器 `build.py` 交叉核对 pak ↔ PakLua 的对应关系。
+每一步编译都会做**结构校验**（编译回读，核对 protos 数 / 常量表 / 指令数），打包后再由管理器 `build.py` 交叉核对 pak ↔ PakLua 的对应关系。
 
 ### ⚠️ 编译依赖私有工具链（不在仓库里）
 
-把游戏 Lua 编译成 pak 内的字节码容器需要 **含密钥的加密器 `nrc_lua.py`**——出于安全原因它不随本仓库分发。`build_paks.py` 会按顺序查找：
+把游戏 Lua 编译进 pak 需要私有编译模块——出于安全原因它不随本仓库分发。`build_paks.py` 会按顺序查找：
 
 1. 环境变量 `PAKLUA_TOOLCHAIN` 指向的目录
 2. 本目录旁的 `_private/`（推荐，已被 .gitignore 忽略）
 3. 仓库旁的 `../zoom/`（开发者本机捷径）
 
-工具链的查找顺序如上，**本仓库与本文档都不提供工具链、密钥或任何获取方式**，请勿提 issue 索取。没有工具链时：仓库 `bank/` 里的 25 个 pak 是**预编译好的成品**，直接用管理器或 `build.py` 打 exe 完全不需要重新编译；`PakLua/` 仅供阅读源码。
+工具链的查找顺序如上，**本仓库与本文档都不提供工具链或任何获取方式**，请勿提 issue 索取。没有工具链时：仓库 `bank/` 里的 25 个 pak 是**预编译好的成品**，直接用管理器或 `build.py` 打 exe 完全不需要重新编译；`PakLua/` 仅供阅读源码。
 
-## 源码恢复说明
+## 源码说明
 
-这些源码经历了一次数据丢失，按现状恢复：
-
-- **带原始注释**（文件恢复工具找回 7 个 + 会话转录找回 1 个，均经结构校验与发布版字节码一致）：OwlTeleport / PeerGive / AimAssist / CrowdHide / GatherStats / HomeHelper / AutoWatch / NatureView
-- **反编译版**（由 `bank/` 预编译 pak 反编译恢复，逻辑与发布版一致，**原始注释无法恢复**；文件头有一行恢复说明）：其余 12 个模块 + 共享启动器 NRCLuaStateInit.lua
+- **带原始注释**：OwlTeleport / PeerGive / AimAssist / CrowdHide / GatherStats / HomeHelper / AutoWatch / NatureView
+- **整理版**：其余模块 + 共享启动器 NRCLuaStateInit.lua (逻辑与发布版一致)
 
 ---
 

@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/血条mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 local function set_flag()

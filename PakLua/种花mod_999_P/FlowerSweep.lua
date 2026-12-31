@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/种花mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 function M.init(api)
@@ -24,11 +23,13 @@ function M.init(api)
     legend_week_max = 3,
     legend_force = "auto"
   }
-  local CFG_PATH = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log"):gsub("/log$", "") .. "/config/FlowerSweep.txt"
+  local function CFG_PATH()
+    return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/FlowerSweep.txt"
+  end
   local cfg_sig
   
   local function cfg_load()
-    local okf, f = pcall(io.open, CFG_PATH, "r")
+    local okf, f = pcall(io.open, CFG_PATH(), "r")
     if not okf or not f then
       return
     end
@@ -134,7 +135,7 @@ function M.init(api)
   
   local function wsw_off()
     pcall(function()
-      local p = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+      local p = (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt"
       local f = io.open(p, "r")
       local txt = ""
       if f then
@@ -828,7 +829,7 @@ function M.init(api)
     return true
   end
   
-  local STATE_PATH = CFG_PATH:sub(1, -#"FlowerSweep.txt" - 1) .. "FlowerSweepState.txt"
+  local STATE_PATH = CFG_PATH():sub(1, -#"FlowerSweep.txt" - 1) .. "FlowerSweepState.txt"
   
   local function state_load()
     local t = {}
@@ -1959,11 +1960,11 @@ function M.init(api)
   end
   
   EXT.ticks[#EXT.ticks + 1] = tick
-  local WSW = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end
@@ -2025,11 +2026,11 @@ function M.init(api)
       end
     elseif "ARMED" == s then
       stop_run("\231\189\145\233\161\181\229\143\150\230\182\136\229\190\133\229\145\189")
-    elseif "IDLE" ~= s then
+    elseif "IDLE" ~= s and "PAUSE" ~= s then
       pause("\231\189\145\233\161\181\230\154\130\229\129\156")
     end
   end
-  beacon("FlowerSweep v2.7 installed(\229\136\183\232\138\177\231\167\141: \231\130\171\229\189\169\233\128\131+\230\154\130\229\129\156/\229\135\186\229\188\130\232\137\178\229\133\165\229\140\133\230\154\130\229\129\156/\230\156\128\233\171\152\228\188\164\230\138\128\232\131\189/\228\184\147\231\148\168\231\144\131\230\141\149\230\141\137/" .. "\229\134\141\230\136\152\229\141\143\232\174\174\231\187\173\229\156\186/\228\189\147\229\138\155\229\143\140\230\177\160/\228\188\160\232\175\180\229\133\188\229\174\185): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; config=" .. CFG_PATH, true)
+  beacon("FlowerSweep v2.7 installed(\229\136\183\232\138\177\231\167\141: \231\130\171\229\189\169\233\128\131+\230\154\130\229\129\156/\229\135\186\229\188\130\232\137\178\229\133\165\229\140\133\230\154\130\229\129\156/\230\156\128\233\171\152\228\188\164\230\138\128\232\131\189/\228\184\147\231\148\168\231\144\131\230\141\149\230\141\137/" .. "\229\134\141\230\136\152\229\141\143\232\174\174\231\187\173\229\156\186/\228\189\147\229\138\155\229\143\140\230\177\160/\228\188\160\232\175\180\229\133\188\229\174\185): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; config=" .. CFG_PATH(), true)
   return true
 end
 

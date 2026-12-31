@@ -43,11 +43,12 @@ function M.init(api)
     watch_to = 420,       -- 单场观战上限(秒), 超时主动退出(真人对战可拖很久)
     settle = 3.0,         -- 结算等待(秒)
   }
-  local CFG_PATH = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log")
-      :gsub("/log$", "") .. "/config/AutoWatch.txt"
+  local function CFG_PATH()
+    return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/AutoWatch.txt"
+  end
   local cfg_sig = nil
   local function cfg_load()
-    local okf, f = pcall(io.open, CFG_PATH, "r")
+    local okf, f = pcall(io.open, CFG_PATH(), "r")
     if not okf or not f then
       return
     end
@@ -149,9 +150,7 @@ function M.init(api)
   -- "内部IDLE但文件还=1 → 轮询toggle重开 → 又停"的开/关循环(11-27用户实证)
   local function wsw_off()
     pcall(function()
-      local p = (((type(os) == "table" and type(os.getenv) == "function")
-          and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-          .. "/Desktop/rocomods/config/WebSwitches.txt"
+      local p = (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt"
       local f = io.open(p, "r")
       local txt = ""
       if f then
@@ -391,12 +390,10 @@ function M.init(api)
 
   -- v1.6网页化: 网页dock开关(config/WebSwitches.txt watch=1/0, ~1秒生效;
   -- 缺文件/缺键=不干预), 游戏内热键=已移除; 复用toggle的启停/撤离逻辑
-  local WSW = (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-      .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end

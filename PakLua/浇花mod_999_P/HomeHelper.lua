@@ -107,9 +107,7 @@ function M.init(api)
   beacon = api.beacon
   -- v3网页化: 网页dock按钮触发(config/WebSwitches.txt home_run=<ts>, ts变化即执行
   -- 一次; 首次读到=基准不执行防重启误触发), 游戏内热键/已移除
-  local WSW = (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-      .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   local last_run = nil
   local _hn = 0
   api.ext.ticks[#api.ext.ticks + 1] = function()
@@ -121,7 +119,7 @@ function M.init(api)
       return
     end
     local ok, r = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end

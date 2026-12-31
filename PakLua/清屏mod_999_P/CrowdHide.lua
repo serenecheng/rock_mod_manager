@@ -87,12 +87,10 @@ function M.init(api)
   api.ext.ticks[#api.ext.ticks + 1] = ch_tick
   -- v2网页化: 网页dock开关(config/WebSwitches.txt crowd=1/0, ~1秒生效;
   -- 缺文件/缺键=不干预), 游戏内热键→已移除
-  local WSW = (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-      .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end

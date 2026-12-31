@@ -6,9 +6,12 @@
 -- 物品名=GetBagItemConf(id).name(官方UI同源直接进SetText, 无需再解析).
 -- v44.1(用户指令): 日志类进 Desktop/rocomods/log/ (底座建夹, _G.ROCO_LOG_DIR; 独立自建兜底).
 local M = {}
-local LOG = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log") .. "/GatherStats.txt"
+-- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_LOG_DIR (登录前=共享旧树兜底)
+local function LOG()
+  return (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log") .. "/GatherStats.txt"
+end
 pcall(function()
-  os.execute('cmd /c md "' .. (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log"):gsub("/", "\\") .. '" >nul 2>&1')
+  os.execute('cmd /c md "' .. (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log"):gsub("/", "\\") .. '" >nul 2>&1')
 end)
 local SES, ID_TOT, GAIN = nil, {}, {}
 local show_tip_fn = function(_) end
@@ -29,7 +32,7 @@ local function ensure_session()
   if SES == "?" then
     SES = "session-" .. tostring(math.floor((os.clock and os.clock() or 0) * 1000))
   end
-  local f = io.open(LOG, "a")
+  local f = io.open(LOG(),"a")
   if f then
     f:write("\n==== 会话 ", SES, " ====\n")
     f:close()
@@ -89,7 +92,7 @@ local function note_gain(id, delta)
   ensure_session()
   GAIN[id] = (GAIN[id] or 0) + delta
   local name = item_name(id)
-  local f = io.open(LOG, "a")
+  local f = io.open(LOG(),"a")
   if f then
     f:write(now_str("%H:%M"), string.format(" +%d %s(%s)\n", delta, name, tostring(id)))
     f:close()

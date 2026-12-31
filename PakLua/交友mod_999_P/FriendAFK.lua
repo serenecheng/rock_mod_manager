@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/交友mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 function M.init(api)
@@ -15,11 +14,13 @@ function M.init(api)
     shell_juneng = 1,
     escape_to = 20
   }
-  local CFG_PATH = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log"):gsub("/log$", "") .. "/config/FriendAFK.txt"
+  local function CFG_PATH()
+    return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/FriendAFK.txt"
+  end
   local cfg_sig
   
   local function cfg_load()
-    local okf, f = pcall(io.open, CFG_PATH, "r")
+    local okf, f = pcall(io.open, CFG_PATH(), "r")
     if not okf or not f then
       return
     end
@@ -140,7 +141,10 @@ function M.init(api)
     return ok and true == r
   end
   
-  local ST_PATH = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log") .. "/FriendState.txt"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_LOG_DIR (登录前=共享旧树兜底)
+  local function ST_PATH()
+    return (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log") .. "/FriendState.txt"
+  end
   local st_t = 0
   
   local function state_write()
@@ -151,7 +155,7 @@ function M.init(api)
     st_t = now
     pcall(function()
       local c = ST.cur
-      local f = io.open(ST_PATH, "w")
+      local f = io.open(ST_PATH(),"w")
       if not f then
         return
       end
@@ -1169,11 +1173,11 @@ ts=%d
   end
   
   EXT.ticks[#EXT.ticks + 1] = tick
-  local WSW = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end
@@ -1215,7 +1219,7 @@ ts=%d
     end
     fa_set("1" == v)
   end
-  beacon("FriendAFK v2 installed(\229\165\189\229\143\139\231\186\175\230\140\130\230\156\186: \231\137\181\230\137\139/\230\177\130\229\184\166\229\184\166\232\135\170\229\138\168\230\142\165(\229\144\142\232\128\133\229\187\182\230\151\182\229\143\150\230\182\136)/" .. "\233\152\159\229\143\139\230\137\147\232\183\159\231\157\128\230\137\147/\233\152\159\229\143\139\233\128\131\232\183\159\231\157\128\233\128\131/\231\160\180\229\163\179\230\136\152\229\163\179\231\160\180\229\143\170\230\140\137\232\129\154\232\131\189): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182(\233\187\152\232\174\164\229\133\179); config=" .. CFG_PATH, true)
+  beacon("FriendAFK v2 installed(\229\165\189\229\143\139\231\186\175\230\140\130\230\156\186: \231\137\181\230\137\139/\230\177\130\229\184\166\229\184\166\232\135\170\229\138\168\230\142\165(\229\144\142\232\128\133\229\187\182\230\151\182\229\143\150\230\182\136)/" .. "\233\152\159\229\143\139\230\137\147\232\183\159\231\157\128\230\137\147/\233\152\159\229\143\139\233\128\131\232\183\159\231\157\128\233\128\131/\231\160\180\229\163\179\230\136\152\229\163\179\231\160\180\229\143\170\230\140\137\232\129\154\232\131\189): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182(\233\187\152\232\174\164\229\133\179); config=" .. CFG_PATH(), true)
   return true
 end
 

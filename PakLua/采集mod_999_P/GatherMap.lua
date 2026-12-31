@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/采集mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 local HAS_ENV = type(os) == "table" and type(os.getenv) == "function"
 local RECT = {
@@ -7,8 +6,11 @@ local RECT = {
   734000,
   836000
 }
-local DIR = (HAS_ENV and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/gather"
-local F_OUT = DIR .. "/gather.txt"
+-- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_BASE (登录前=共享旧树兜底)
+local function DIR()
+  return (_G.ROCO_BASE or ((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH") .. "/Desktop/rocomods") .. "/gather"
+end
+local function F_OUT() return DIR() .. "/gather.txt" end
 local N = 0
 local PX, PY = 0, 0
 local LAST_N = -1
@@ -16,7 +18,7 @@ local beacon, show_tip
 
 local function log(msg)
   pcall(function()
-    local f = io.open(DIR .. "/gather.log", "a")
+    local f = io.open(DIR() .. "/gather.log", "a")
     if f then
       f:write(os.date("%Y-%m-%d %H:%M:%S ") .. msg .. "\r\n")
       f:close()
@@ -140,7 +142,7 @@ end
 local function write_rows(rows)
   pcall(function()
     local head = string.format("GATHER v1 %d %d\n", os.time(), #rows)
-    local f = assert(io.open(F_OUT, "w"))
+    local f = assert(io.open(F_OUT(), "w"))
     f:write(head)
     if #rows > 0 then
       f:write(table.concat(rows, "\n"))
@@ -151,8 +153,8 @@ local function write_rows(rows)
 end
 
 local MC_STR = "15075,15076,15077,15078,15079,15103,15104,15105,15106,15107,15108,15109,15110,15111,15112,15113,15114,15115,15116,15117,15118,15169,15170,15171,15172,15173,15174,15175,15176,15177,15178,15179,15180,15181,15182,15183,15184,15185,15186,15187,15188,15189,15190,15191,15192,15193,15194,15195,15196,15197,15198,15257,20008,20009,20010,20011,20012,20013,20014,20015,20016,20017,20018,20019,20020,20021,20044,20045,20046,20047,20048,20049,20050,20051,20052,20053,20054,20061,20062,20063,20064,20065,20066,20072,20073,20074,20075,20076,20077,20078,20079,20080,20081,20082,20083,20084,20085,6000027,6000028,6000029,6000030,6000031,6000032,6000033,6000034,6000035,6000036,6000037,6000038,6000039,6000040,6000041,6000042,6000043,6000044,6000045,6000046,6000047,6000048,6000049,6000050,6150002,6150003,6150004,6150005,6150006,6150007,6150008,6150009,6150010,6150011,6150012,6150013,6150014,6150015,6150016,6150017,6150018,6150019,6150020,6150021,6150022,6150023,6150024,6150025,6150026,6150027,6150028,6150029,6150030,6150031,6150032,6150033,6150034,6150035,6150036,6150037,6150038,6150039,6150040,6150041,6150042,6150043,6150044,6150045,6150046,6150047,6150048,6150049"
-local F_LIVE = DIR .. "/live.txt"
-local F_COL = DIR .. "/collected.txt"
+local function F_LIVE() return DIR() .. "/live.txt" end
+local function F_COL() return DIR() .. "/collected.txt" end
 local MC_SET = {}
 for s in MC_STR:gmatch("%d+") do
   MC_SET[tonumber(s)] = true
@@ -219,7 +221,7 @@ end
 
 local function write_live(rows)
   pcall(function()
-    local f = assert(io.open(F_LIVE, "w"))
+    local f = assert(io.open(F_LIVE(), "w"))
     f:write(string.format("GLIVE v1 %d %d\n", os.time(), #rows))
     for _, r in ipairs(rows) do
       f:write(r[1] .. "," .. r[2] .. "," .. r[3] .. "\n")
@@ -237,7 +239,7 @@ local function load_collected()
   local day = cur_day()
   local t = {}
   pcall(function()
-    local f = io.open(F_COL, "r")
+    local f = io.open(F_COL(), "r")
     if not f then
       return
     end
@@ -262,7 +264,7 @@ local function write_collected()
     for cid in pairs(COL) do
       rows[#rows + 1] = tostring(cid) .. "," .. tostring(day)
     end
-    local f = assert(io.open(F_COL, "w"))
+    local f = assert(io.open(F_COL(), "w"))
     f:write(string.format("GCOL v1 %d %d\n", os.time(), #rows))
     if #rows > 0 then
       f:write(table.concat(rows, "\n"))
@@ -378,7 +380,7 @@ end
 function M.init(api)
   beacon, show_tip = api.beacon, api.show_tip
   pcall(function()
-    local f = io.open(DIR .. "/.keep", "a")
+    local f = io.open(DIR() .. "/.keep", "a")
     if f then
       f:close()
     end

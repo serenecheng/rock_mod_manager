@@ -54,11 +54,14 @@ function M.init(api)
   local beacon, show_tip = api.beacon, api.show_tip
   local HOME = (type(os) == "table" and type(os.getenv) == "function"
       and os.getenv("USERPROFILE")) or "C:/Users/WindH"
-  local DIR = HOME .. "/Desktop/rocomods/owls"
-  local CMD = DIR .. "/tp_cmd.json"
-  local RES = DIR .. "/tp_result.json"
-  local LIVE = DIR .. "/live.json"
-  local TPLOG = DIR .. "/tp_log.txt"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_BASE (登录前=共享旧树兜底)
+  local function DIR()
+    return (_G.ROCO_BASE or HOME .. "/Desktop/rocomods") .. "/owls"
+  end
+  local function CMD() return DIR() .. "/tp_cmd.json" end
+  local function RES() return DIR() .. "/tp_result.json" end
+  local function LIVE() return DIR() .. "/live.json" end
+  local function TPLOG() return DIR() .. "/tp_log.txt" end
 
   local okrj, rapidjson = pcall(require, "rapidjson")
   if not (okrj and type(rapidjson) == "table") then
@@ -210,7 +213,7 @@ function M.init(api)
     if okj and (s ~= last_live or os.time() - last_live_ts >= 20) then -- 20s 心跳: 内容不变也回写, 网页据此判在线
       last_live = s
       last_live_ts = os.time()
-      write_file(LIVE, s)
+      write_file(LIVE(),s)
     end
   end
 
@@ -286,7 +289,7 @@ function M.init(api)
       end
       bm.OnCmdSendWorldMapTeleportReq = function(self, e, sp)
         pcall(function()
-          append_file(TPLOG, string.format("%s src=%s entry=%s special=%s\n",
+          append_file(TPLOG(),string.format("%s src=%s entry=%s special=%s\n",
             os.date("%Y-%m-%d %H:%M:%S"), tp_src or "ui", tostring(e), tostring(sp)))
         end)
         tp_src = nil
@@ -297,7 +300,7 @@ function M.init(api)
       if type(origc) == "function" then
         bm.DoCommonTransfer = function(self, entryId, conf, visitor, sp)
           pcall(function()
-            append_file(TPLOG, string.format("%s src=ui-call entry=%s conf=%s special=%s\n",
+            append_file(TPLOG(),string.format("%s src=ui-call entry=%s conf=%s special=%s\n",
               os.date("%Y-%m-%d %H:%M:%S"), tostring(entryId),
               tostring(conf and conf.id), tostring(sp)))
           end)
@@ -321,14 +324,14 @@ function M.init(api)
             -- 换下一个候选(庇护所 content id)再试一次; 其余错误码直接落结果。
             if code == 13101 and ctx and (ctx.i or 0) < #ctx.cand then
               nexttry = true
-              append_file(TPLOG, string.format("%s src=retry entry=%s code=13101 -> next\n",
+              append_file(TPLOG(),string.format("%s src=retry entry=%s code=13101 -> next\n",
                 os.date("%Y-%m-%d %H:%M:%S"), tostring(last_sent.entry)))
             else
               local okj, s = pcall(rapidjson.encode,
                 { id = last_sent.id, ok = (code == 0) and 1 or 0, code = code,
                   entry = last_sent.entry, via = ctx and ctx.cand[ctx.i] and ctx.cand[ctx.i][2] or nil })
               if okj then
-                write_file(RES, s)
+                write_file(RES(),s)
               end
             end
           end)
@@ -355,7 +358,7 @@ function M.init(api)
     if N % 30 == 0 then -- ~0.5s@60fps
       pcall(snapshot)
       -- 传送指令消费
-      local raw = read_cmd(CMD)
+      local raw = read_cmd(CMD())
       if raw and #raw > 4 then
         local cmd = decode(raw)
         if cmd and cmd.id and (cmd.cid or cmd.entry) and cmd.id ~= last_id then
@@ -379,7 +382,7 @@ function M.init(api)
             pending = { id = cmd.id, cid = cid, wm = fb, cand = cand, i = 0 }
             waited = 0
           else
-            write_file(RES, '{"id":"' .. tostring(cmd.id)
+            write_file(RES(),'{"id":"' .. tostring(cmd.id)
                 .. '","ok":0,"code":-2,"msg":"expired"}')
           end
         end
@@ -393,7 +396,7 @@ function M.init(api)
         if not c then
           local res = { id = ctx.id, ok = 0, code = -1, msg = "no entry", cid = ctx.cid }
           local okj, s = pcall(rapidjson.encode, res)
-          if okj then write_file(RES, s) end
+          if okj then write_file(RES(),s) end
           pending, waited = nil, 0
         else
           local entry, via = c[1], c[2]
@@ -403,7 +406,7 @@ function M.init(api)
             local res = { id = ctx.id, ok = 0, code = -1, msg = tostring(ret),
                           entry = entry, cid = ctx.cid, via = via }
             local okj, s = pcall(rapidjson.encode, res)
-            if okj then write_file(RES, s) end
+            if okj then write_file(RES(),s) end
             show_tip("传送失败: " .. tostring(ret))
             pending, waited = nil, 0
           else
@@ -412,7 +415,7 @@ function M.init(api)
             beacon(string.format("OwlTeleport send cid=%s entry=%s via=%s try=%d/%d",
               tostring(ctx.cid), tostring(entry), tostring(via), ctx.i, #ctx.cand), true)
             pcall(function()
-              append_file(TPLOG, string.format("%s src=mod-resolve cid=%s entry=%s via=%s try=%d/%d\n",
+              append_file(TPLOG(),string.format("%s src=mod-resolve cid=%s entry=%s via=%s try=%d/%d\n",
                 os.date("%Y-%m-%d %H:%M:%S"), tostring(ctx.cid), tostring(entry),
                 tostring(via), ctx.i, #ctx.cand))
             end)

@@ -12,16 +12,15 @@
 -- 历史: v2/v3=详情页↓直发第二步(诊断版, 已退役); v4=只发check步(游戏内要手点OK).
 local M = {}
 
-local WSW = (((type(os) == "table" and type(os.getenv) == "function")
-    and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-    .. "/Desktop/rocomods/config/WebSwitches.txt"
-local F_ACK = (((type(os) == "table" and type(os.getenv) == "function")
-    and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-    .. "/Desktop/rocomods/config/WebAck.txt"
+local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
+-- [多开v2] 回执按uid隔离: 路径函数化, 动态求值跟随 _G.ROCO_CFG_DIR (登录前=共享旧树兜底)
+local function F_ACK()
+  return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebAck.txt"
+end
 
 local function ack(txt)
   pcall(function()
-    local f = io.open(F_ACK, "w")
+    local f = io.open(F_ACK(),"w")
     if f then
       f:write(os.date("%H:%M:%S ") .. txt .. "\r\n")
       f:close()
@@ -31,7 +30,7 @@ end
 
 local function read_trigger()
   local ok, gr, gg = pcall(function()
-    local f = io.open(WSW, "r")
+    local f = io.open(WSW(), "r")
     if not f then
       return nil
     end

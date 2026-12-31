@@ -1,10 +1,12 @@
--- [恢复说明] 本文件由 bank/跳房子mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 local HAS_ENV = type(os) == "table" and type(os.getenv) == "function"
-local DIR = (HAS_ENV and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config"
-local F_CFG = DIR .. "/FPSMon.txt"
-local F_CTRL = DIR .. "/FPSCtrl.txt"
-local F_LOG = DIR .. "/FPSMon.log"
+-- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_CFG_DIR (登录前=共享旧树兜底)
+local function DIR()
+  return (_G.ROCO_CFG_DIR or ((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH") .. "/Desktop/rocomods/example/config")
+end
+local function F_CFG() return DIR() .. "/FPSMon.txt" end
+local function F_CTRL() return DIR() .. "/FPSCtrl.txt" end
+local function F_LOG() return DIR() .. "/FPSMon.log" end
 local N = 0
 local dt_sum = 0
 local fps_disp = 0
@@ -17,7 +19,7 @@ local has_deact = false
 
 local function log(msg)
   pcall(function()
-    local f = io.open(F_LOG, "a")
+    local f = io.open(F_LOG(),"a")
     if f then
       local okd, ds = pcall(os.date, "%m-%d %H:%M:%S")
       f:write((okd and ds or "?") .. " " .. msg .. "\n")
@@ -42,7 +44,7 @@ end
 
 local function write_state()
   pcall(function()
-    local g = io.open(F_CFG, "w")
+    local g = io.open(F_CFG(),"w")
     if g then
       g:write("fps=" .. fps_disp .. "\r\nbg=" .. (bg_now and "1" or "0") .. "\r\n")
       g:close()
@@ -52,7 +54,7 @@ end
 
 local function read_keys()
   local ok, bf, w, fg = pcall(function()
-    local f = io.open(F_CTRL, "r")
+    local f = io.open(F_CTRL(),"r")
     if not f then
       return nil, nil, nil
     end

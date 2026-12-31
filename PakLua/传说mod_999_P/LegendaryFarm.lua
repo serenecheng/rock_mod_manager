@@ -1,14 +1,16 @@
--- [恢复说明] 本文件由 bank/传说mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 function M.init(api)
   local beacon, show_tip, flush = api.beacon, api.show_tip, api.flush
   local EXT = api.ext
-  local LOG = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log") .. "/legend_farm.log"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_LOG_DIR (登录前=共享旧树兜底)
+  local function LOG()
+    return (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log") .. "/legend_farm.log"
+  end
   
   local function dlog(msg)
     pcall(function()
-      local f = io.open(LOG, "a")
+      local f = io.open(LOG(),"a")
       if f then
         f:write(os.date("%m-%d %H:%M:%S ") .. msg .. "\n")
         f:close()
@@ -247,7 +249,7 @@ function M.init(api)
   
   local function wsw_off()
     pcall(function()
-      local p = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+      local p = (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt"
       local f = io.open(p, "r")
       local txt = ""
       if f then
@@ -918,11 +920,11 @@ function M.init(api)
   end
   
   EXT.ticks[#EXT.ticks + 1] = tick
-  local WSW = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end
@@ -950,7 +952,7 @@ function M.init(api)
       nosig_t0 = nil
       diag_last = 0
       show_tip("\228\188\160\232\175\180\230\140\145\230\136\152\232\135\170\229\138\168\229\136\183\229\144\175\229\138\168 (\231\189\145\233\161\181\229\188\128\229\133\179 \229\133\179)")
-      beacon("LF \229\144\175\229\138\168 (\230\151\165\229\191\151=" .. LOG .. ")", true)
+      beacon("LF \229\144\175\229\138\168 (\230\151\165\229\191\151=" .. LOG() .. ")", true)
     else
       show_tip("\228\188\160\232\175\180\230\140\145\230\136\152\232\135\170\229\138\168\229\136\183\229\183\178\229\133\179 (\230\156\172\232\189\174=" .. tostring(ST.rounds) .. ")")
       beacon("LF \231\189\145\233\161\181\229\133\179: rounds=" .. tostring(ST.rounds), true)
@@ -970,7 +972,7 @@ function M.init(api)
     end
     lf_set("1" == v)
   end
-  beacon("LF LegendaryFarm v1.7 installed: \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; \228\188\160\232\175\180\230\140\145\230\136\152\232\135\170\229\138\168\229\136\183(\230\156\128\233\171\152\228\188\164\226\134\146\230\141\149\230\141\137\231\161\174\232\174\164\231\155\180\229\143\145\226\134\146\229\186\143\229\143\1831\231\144\131\226\134\146\229\134\141\230\172\161\230\140\145\230\136\152\229\190\170\231\142\175); \230\151\165\229\191\151=" .. LOG, true)
+  beacon("LF LegendaryFarm v1.7 installed: \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; \228\188\160\232\175\180\230\140\145\230\136\152\232\135\170\229\138\168\229\136\183(\230\156\128\233\171\152\228\188\164\226\134\146\230\141\149\230\141\137\231\161\174\232\174\164\231\155\180\229\143\145\226\134\146\229\186\143\229\143\1831\231\144\131\226\134\146\229\134\141\230\172\161\230\140\145\230\136\152\229\190\170\231\142\175); \230\151\165\229\191\151=" .. LOG(), true)
   return true
 end
 

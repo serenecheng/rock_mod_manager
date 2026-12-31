@@ -378,10 +378,10 @@ end
 
 -- ===== v42: 名字筛选 (v44.1: Desktop/rocomods/config/AimFilter.txt) =====
 local HAS_ENV = type(os) == "table" and type(os.getenv) == "function"
-local FILTER_PATH = (_G.ROCO_CFG_DIR
-    or (((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-        .. "/Desktop/rocomods/config"))
-    .. "/AimFilter.txt"
+-- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_CFG_DIR (登录前=共享旧树兜底); v1误标"已就绪", 实为启动期捕获须函数化
+local function FILTER_PATH()
+  return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/AimFilter.txt"
+end
 -- 旧桌面位置回退读(不自动搬: 用户可能正开着编辑)
 local FILTER_PATH_LEGACY = (((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH")
     .. "/Desktop/AimFilter.txt")
@@ -428,10 +428,10 @@ local AUTO_NEXT = 0               -- 下一次允许起手的帧(两球间隔节
 local AUTO_SCAN_AT = 0            -- 目标扫描节流(30帧一次)
 local GAP_MIN, GAP_MAX = 3000, 5000 -- 两球间隔ms(默认3~5秒随机; gap=行可配, v47.23起不限值)
 -- v47.6(用户指令): 日志归位 log 文件夹(与rocomods.log等同类, 底座建夹ROCO_LOG_DIR)
-local LOG_PATH = (_G.ROCO_LOG_DIR
-    or (((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-        .. "/Desktop/rocomods/log"))
-    .. "/aim_auto.log"
+-- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_LOG_DIR (登录前=共享旧树兜底)
+local function LOG_PATH()
+  return (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log") .. "/aim_auto.log"
+end
 local MOD_UNTIL = 0              -- 自动流窗口帧: 窗口内的投掷包标注[自动](手动对照用)
 -- v47.2(用户): PageDown游戏不收录实测不触发 → 自动丢球并入←总开关;
 -- AimFilter.txt "autoon=1"=进游戏自动丢球即开; 缺省=启动纯自瞄(←可随时开自动)
@@ -495,12 +495,10 @@ local CLEAN_PET_NAMES = { "罗隐", "迪莫", "圣草迪莫", "圣火迪莫", "�
 -- v49.2自然终局自动关: 清理完成/无宠停机/hit_stop达量时把 WebSwitches.txt aim 写 0 —
 -- 既有30帧web轮询读到0即 aim_set(false) 整体复位, 网页按钮同步灭, 且杜绝
 -- "内部停了但文件还=1 → 轮询重开 → 又停"的开/关循环(11-27用户实证)
-local WSW_PATH = (((type(os) == "table" and type(os.getenv) == "function")
-    and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-    .. "/Desktop/rocomods/config/WebSwitches.txt"
+local function WSW_PATH() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
 local function wsw_aim_off()
   pcall(function()
-    local f = io.open(WSW_PATH, "r")
+    local f = io.open(WSW_PATH(), "r")
     local txt = ""
     if f then
       txt = f:read("*a") or ""
@@ -518,7 +516,7 @@ local function wsw_aim_off()
     if not got then
       out[#out + 1] = "aim=0"
     end
-    local g = io.open(WSW_PATH, "w")
+    local g = io.open(WSW_PATH(), "w")
     if g then
       g:write(table.concat(out, "\r\n") .. "\r\n")
       g:close()
@@ -573,7 +571,7 @@ end
 local function aim_log(msg)
   if not HAS_ENV or type(os) ~= "table" or type(io) ~= "table" then return end
   pcall(function()
-    local f = io.open(LOG_PATH, "a")
+    local f = io.open(LOG_PATH(),"a")
     if f then
       f:write((os.date and os.date("%m-%d %H:%M:%S ") or ""), msg, "\n")
       f:close()
@@ -721,13 +719,13 @@ local function parse_auto_line(line)
 end
 
 local function load_filter(api)
-  local okf, f = pcall(io.open, FILTER_PATH, "r")
+  local okf, f = pcall(io.open, FILTER_PATH(),"r")
   if not okf or not f then
     okf, f = pcall(io.open, FILTER_PATH_LEGACY, "r")
   end
   if not okf or not f then
     -- v45(用户指令): 配置文件缺失 → 在config里重建默认(第一行miss=10-23+空筛选)
-    local okw, w = pcall(io.open, FILTER_PATH, "w")
+    local okw, w = pcall(io.open, FILTER_PATH(),"w")
     if okw and w then
       w:write(FILTER_DEFAULT, "\n")
       w:close()
@@ -3884,12 +3882,10 @@ function M.init(api)
   -- v49.1网页化: 辅助总开关改网页dock按钮(config/WebSwitches.txt aim=1/0, ~1秒生效;
   -- 缺文件/缺键=不干预), 游戏内热键←已移除. 自动丢球是否随总开关由autoon决定
   -- (autoon=1=丢球开关参与, autoon=0=纯自瞄).
-  local WSW = (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-      .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end
@@ -3903,7 +3899,7 @@ function M.init(api)
   --   =1 释放走官方松手(RemoveStatus瞄准态)让官方自动发球; =0 走老的自造球发射链.
   local function official_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end

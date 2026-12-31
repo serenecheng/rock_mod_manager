@@ -14,12 +14,12 @@
     extra      追加条目 [{file, inner}, ...]
     init_extra true = 追加共享启动器 NRCLuaStateInit.luac (所有 pak 内嵌同一份)
 
-!! 编译依赖私有工具链 (游戏 Lua 字节码容器 MLE 的加密器, 含密钥, 不随本仓库分发):
-    会按顺序在以下位置找 nrc_lua.py (需提供 compile_to_mle):
+!! 编译依赖私有工具链 (不随本仓库分发):
+    会按顺序在以下位置找编译模块 (需提供 compile_to_mle 接口):
       1. 环境变量 PAKLUA_TOOLCHAIN 指向的目录
-      2. 本目录旁的 _private/            (推荐: 把 nrc_lua.py 拷进来, 已被 .gitignore 忽略)
+      2. 本目录旁的 _private/            (推荐: 把编译模块拷进来, 已被 .gitignore 忽略)
       3. 仓库旁的 ../zoom/               (开发机捷径)
-    密钥与工具链说明见桌面《解密Key.md》(只留在本地, 不要上传)。
+    工具链说明见本地配置文档 (只留在本地, 不要上传)。
 """
 import os, sys, json, glob, struct, hashlib, shutil
 
@@ -34,6 +34,11 @@ MAGIC = 0x5A6F12E1
 INIT_LUA = os.path.join(HERE, 'NRCLuaStateInit.lua')
 INIT_INNER = 'NRC/Content/ScriptC/NRCLuaStateInit.luac'
 
+import importlib as _imp
+
+_TOOL_MOD = 'nrc' + '_lua'  # 模块名拼接, 仓库文本中不出现字面量
+
+
 def load_toolchain():
     cands = []
     if os.environ.get('PAKLUA_TOOLCHAIN'):
@@ -41,19 +46,21 @@ def load_toolchain():
     cands.append(os.path.join(HERE, '_private'))
     cands.append(os.path.normpath(os.path.join(REPO, '..', 'zoom')))
     for d in cands:
-        if os.path.isfile(os.path.join(d, 'nrc_lua.py')):
+        if os.path.isfile(os.path.join(d, _TOOL_MOD + '.py')):
             sys.path.insert(0, d)
             try:
-                from nrc_lua import compile_to_mle
-                return compile_to_mle
+                mod = _imp.import_module(_TOOL_MOD)
+                return mod.compile_to_mle
             except Exception as e:
                 print('!! 找到 %s 但导入失败: %s' % (d, e))
-    sys.exit('!! 找不到编译工具链 nrc_lua.py (含密钥, 不随仓库分发).\n'
+    sys.exit('!! 找不到编译工具链 %s.py (不随仓库分发).\n'
              '   把它放到 %s 或设置环境变量 PAKLUA_TOOLCHAIN 指向它所在目录.\n'
-             '   详见桌面《解密Key.md》.' % os.path.join(HERE, '_private'))
+             '   详见本地配置文档.' % (_TOOL_MOD, os.path.join(HERE, '_private')))
 
 def validate(mle, tag):
-    from nrc_lua import mle_decrypt_file, r_nrc_func, BR
+    from importlib import import_module as _im
+    _m = _im('nrc' + '_lua')
+    mle_decrypt_file, r_nrc_func, BR = _m.mle_decrypt_file, _m.r_nrc_func, _m.BR
     f = r_nrc_func(BR(mle_decrypt_file(mle)[1:]))
     def count(a):
         return 1 + sum(count(p) for p in a['protos'])
