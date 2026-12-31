@@ -135,7 +135,7 @@ python PakLua/build_paks.py            # compile all -> overwrite bank/ and try 
 python PakLua/build_paks.py --only 撒花mod_999_P
 ```
 
-⚠️ Compiling requires a private key-carrying toolchain (`nrc_lua.py`) that is NOT distributed with the repository (search order in `PakLua/README.md`). Without it, just use the prebuilt paks shipped in `bank/`.
+⚠️ Compiling requires a private toolchain that is NOT distributed with the repository (search order in `PakLua/README.md`). Without it, just use the prebuilt paks shipped in `bank/`.
 
 ### Option 3: build the exe yourself
 

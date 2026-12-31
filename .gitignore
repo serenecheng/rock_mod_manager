@@ -18,3 +18,14 @@ PakLua/_decompiled/
 
 # 运行期产生的本地数据
 *.log
+
+# 本地研究文档与探针 mod (不进仓库)
+S6_*.md
+RC5_SPECK_RESEARCH.md
+SHELTER_CONFIG_ANALYSIS.md
+EncProbe_999_P/
+PakLua/EncProbe_999_P/
+bank/EncProbe_999_P.pak
+fr_blobs.txt
+fr_cb.py
+fr_msgs.txt

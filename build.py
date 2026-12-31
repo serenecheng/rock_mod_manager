@@ -74,7 +74,7 @@ def check_paklua(cat):
     pl = os.path.join(ROOT, "PakLua")
     if not os.path.isdir(pl):
         sys.exit("!! 缺 PakLua/ (mod Lua 源码目录)")
-    asset = {"watermark", "fadeoff", "shoes", "barefoot", "oreflower"}  # 无Lua源码的资源pak
+    asset = {"fadeoff", "shoes", "barefoot", "oreflower"}  # 无Lua源码的资源pak (watermark 已有Lua源码, 移出)
     need, have = {}, set()
     for m in cat:
         if m.get("id") in asset:
