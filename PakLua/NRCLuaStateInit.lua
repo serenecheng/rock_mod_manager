@@ -39,10 +39,17 @@ local RK_OK, RK_ERR = xpcall(function()
     return home .. "/Desktop"
   end
   
-  local LOG_DIR = roco_dir("log")
-  local CFG_DIR = roco_dir("config")
+  -- [多开v2] 登录前兜底根 = example (exe启动播种, 12-31用户指令: 根级不再有散目录;
+  -- 登录后 PUMP 轮询 uin → 三根切到 rocomods/<uid>/{,config,log})
+  local LOG_DIR = roco_dir("example/log")
+  local CFG_DIR = roco_dir("example/config")
   _G.ROCO_LOG_DIR = LOG_DIR
   _G.ROCO_CFG_DIR = CFG_DIR
+  -- [多开v2] 根可按 uid 切换: 登录后 PUMP 轮询 uin → _G.ROCO_BASE/_G.ROCO_CFG_DIR/_G.ROCO_LOG_DIR
+  -- 三根同步切到 rocomods/<uid>/{,config,log}; 登录前=example兜底; mod路径站点全部函数化动态求值
+  function _G.ROCO_CFG_PATH(nm)
+    return (_G.ROCO_CFG_DIR or CFG_DIR) .. "/" .. tostring(nm)
+  end
   local LOG_PATH = LOG_DIR .. "/rocomods.log"
   local STATS_PATH = LOG_DIR .. "/CatchStats.txt"
   local STATE_PATH = LOG_DIR .. "/InfoStats.txt"
@@ -1520,6 +1527,30 @@ local RK_OK, RK_ERR = xpcall(function()
   
   function PUMP:OnTick(dt)
     PUMP.n = PUMP.n + 1
+    -- [多开] 登录后按 uid 切换配置根 (一次), 写 pending_uid.txt 给管理器建目录/迁移/记名字
+    if not _G.__ROCO_CFG_UID and 0 == PUMP.n % 60 and HAS_IO and HAS_ENV then
+      pcall(function()
+        local dm = _G.DataModelMgr
+        local pm = dm and dm.PlayerDataModel
+        local info = pm and pm.playerInfo
+        local bi = info and info.brief_info
+        local uin = bi and tostring(bi.uin or "") or ""
+        if uin ~= "" then
+          _G.__ROCO_CFG_UID = uin
+          local uname = tostring((type(info.name) == "string" and info.name) or (type(bi.name) == "string" and bi.name) or uin)
+          -- [多开v2] 全工作树隔离: BASE(根)+CFG+LOG 三根同步切到 rocomods/<uid>/
+          _G.ROCO_BASE = roco_dir(uin)
+          _G.ROCO_CFG_DIR = roco_dir(uin .. "/config")
+          _G.ROCO_LOG_DIR = roco_dir(uin .. "/log")
+          local pf = io.open(home .. "/Desktop/rocomods/pending_uid.txt", "w")
+          if pf then
+            pf:write(uin .. "\t" .. uname)
+            pf:close()
+          end
+          UEPrintLog("[RocoMods] CFG根已切换: " .. tostring(_G.ROCO_CFG_DIR))
+        end
+      end)
+    end
     if 0 == PUMP.n % 90 then
       local stalled = RD.armed and RD.hb == PUMP.hb
       PUMP.hb = RD.hb
@@ -1668,6 +1699,17 @@ local RK_OK, RK_ERR = xpcall(function()
     "OwlTeleport",
     "HatchSkip"
   }) do
+  pcall(function()
+    local okp, mp = pcall(require, "RocoMods." .. "Enc" .. "Probe")
+    if okp and type(mp) == "table" and type(mp.init) == "function" then
+      mods_on["Enc" .. "Probe"] = mp.init({
+        beacon = beacon,
+        show_tip = show_tip,
+        flush = flush,
+        ext = EXT
+      }) == true
+    end
+  end)
     local ok, err = pcall(function()
       local m = require("RocoMods." .. mname)
       if type(m) == "table" and type(m.init) == "function" then
@@ -1716,7 +1758,7 @@ end, function(e)
   return RK_FATAL
 end)
 if not RK_OK then
-  local RM_FALLBACK = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log") .. "/rocomods.log"
+  local RM_FALLBACK = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/example/log") .. "/rocomods.log"
   pcall(function()
     local f = io.open(RM_FALLBACK, "a")
     if f then

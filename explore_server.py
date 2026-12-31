@@ -2,7 +2,7 @@
 """探索地图 — 战争迷雾网页 (零依赖, 127.0.0.1:8765)
 
 数据目录 Desktop/rocomods/exploremap/ (游戏内mod写入):
-  map.jpg      8192x8192 官方全图 (px = (scene_cm - 306000/408000) / 49.8046875)
+  map.jpg      10240x10240 官方全图 (px = (scene_cm - 306000/306000) / 49.8046875; 12-31 S6 北扩2瓦片)
   explored.txt "CELL 2000" + 每行 "cx,cy"   已点亮格子
   live.txt     "x,y,scene_res_id,expcount,radius"  实时位置+实测半径(~10Hz, x=0=不可用)
   pets.txt     每行 "x,y,bid,lv,mt,voice,weight,height,名字" 野宠(v2, ~10Hz, 空=不在大世界;
@@ -50,7 +50,12 @@ def _p(*a, **k):
         pass
 
 HOME = os.path.expanduser("~")
-DATA = os.path.join(HOME, "Desktop", "rocomods", "exploremap")
+# [多开v2] 工作树根(固定, 不随ACTIVE_ROOT重绑): rocomods/<uid>/ = 每uid完整工作树
+ROCOROOT = os.path.join(HOME, "Desktop", "rocomods")
+# [多开v2] 登录前兜底根 = example (exe启动播种; 12-31用户指令: 登录前没有uid直接读example,
+# 根级不再有 config/log/exploremap 等散目录). WebSwitches=根级共享文件(全uid+登录前共用)
+FALLBACK_ROOT = os.path.join(ROCOROOT, "example")
+DATA = os.path.join(FALLBACK_ROOT, "exploremap")
 MAP = os.path.join(DATA, "map.jpg")
 F_EXP = os.path.join(DATA, "explored.txt")
 F_LIVE = os.path.join(DATA, "live.txt")
@@ -60,21 +65,21 @@ F_DICE = os.path.join(DATA, "dice.txt")
 F_PEOPLE = os.path.join(DATA, "people.txt")
 F_ME = os.path.join(DATA, "me.txt")
 F_SIG = os.path.join(DATA, "reset.signal")
-LOGS = os.path.join(HOME, "Desktop", "rocomods", "log")
-CFGDIR = os.path.join(HOME, "Desktop", "rocomods", "config")
+LOGS = os.path.join(FALLBACK_ROOT, "log")
+CFGDIR = os.path.join(FALLBACK_ROOT, "config")
 F_CATCH = os.path.join(LOGS, "CatchStats.txt")
 F_GATHER = os.path.join(LOGS, "GatherStats.txt")
-F_GATHERMAP = os.path.join(HOME, "Desktop", "rocomods", "gather", "gather.txt")
-F_GLIVE = os.path.join(HOME, "Desktop", "rocomods", "gather", "live.txt")
-F_GCOL = os.path.join(HOME, "Desktop", "rocomods", "gather", "collected.txt")
+F_GATHERMAP = os.path.join(FALLBACK_ROOT, "gather", "gather.txt")
+F_GLIVE = os.path.join(FALLBACK_ROOT, "gather", "live.txt")
+F_GCOL = os.path.join(FALLBACK_ROOT, "gather", "collected.txt")
 # tp_cmd.json=网页→Lua 传送指令(单消费), tp_result.json=Lua回执
-F_OWLLIVE = os.path.join(HOME, "Desktop", "rocomods", "owls", "live.json")
-F_OWLTP = os.path.join(HOME, "Desktop", "rocomods", "owls", "tp_cmd.json")
-F_OWLTR = os.path.join(HOME, "Desktop", "rocomods", "owls", "tp_result.json")
+F_OWLLIVE = os.path.join(FALLBACK_ROOT, "owls", "live.json")
+F_OWLTP = os.path.join(FALLBACK_ROOT, "owls", "tp_cmd.json")
+F_OWLTR = os.path.join(FALLBACK_ROOT, "owls", "tp_result.json")
 # 网页开关组(WebSwitches.txt: 各mod Lua ~1秒轮询施加; WebAck.txt: 赠送结果回执;
 # Nature.txt: NatureView战斗敌方顶部横条数据; FPSMon.txt: FPSMonitor帧率上报(仅mod写);
 # FPSCtrl.txt: 网页独占写bgfps/bgw/fg, 与FPSMon.txt物理隔离消除双进程读写竞态)
-F_WEBSW = os.path.join(CFGDIR, "WebSwitches.txt")
+F_WEBSW = os.path.join(ROCOROOT, "WebSwitches.txt")  # [多开v2] 根级共享文件(dock全局开关不按uid隔离)
 F_ACK = os.path.join(CFGDIR, "WebAck.txt")
 F_NATURE = os.path.join(CFGDIR, "Nature.txt")
 F_FPSMON = os.path.join(CFGDIR, "FPSMon.txt")
@@ -84,7 +89,7 @@ F_PRESET = os.path.join(DATA, "preset.json")
 PSET_CFG = os.path.join(DATA, "preset_cfg")  # 常用一键设置的配置快照(config/*.txt拷贝)
 PORT = 8765
 CM_PER_PX = 49.8046875
-BASE_X, BASE_Y = 306000.0, 408000.0
+BASE_X, BASE_Y = 306000.0, 306000.0
 # mod管理: 清单+pak库内嵌exe(bank/, PyInstaller --add-data), 开关=游戏mods目录文件为准
 if getattr(sys, "_MEIPASS", None):
     _Z = sys._MEIPASS
@@ -211,12 +216,195 @@ def evo_chain(name):
 
 # PetBag精灵背包: Lua端全宠快照(rocomods/petbag/) + 网页手动放生指令下发.
 # 技能中文名(conf_json官方表, exe内嵌)给背包详情用
-PETBAG_DIR = os.path.join(HOME, "Desktop", "rocomods", "petbag")
+PETBAG_DIR = os.path.join(FALLBACK_ROOT, "petbag")
 F_BAGSNAP = os.path.join(PETBAG_DIR, "pets_full.json")
 F_BAGCMD = os.path.join(PETBAG_DIR, "release_cmd.json")
 F_BAGRES = os.path.join(PETBAG_DIR, "release_result.json")
 F_BAGAUTO = os.path.join(PETBAG_DIR, "auto_rules.json")  # 容量自动放生规则(Lua每10s读)
 XGART = os.path.join(HOME, "Desktop", "rocomods", "xgart")  # Pet1024立绘webp(磁盘伺服不进exe)
+
+# ---- [多开v2] 全工作树按uid隔离 ----
+_ACTIVE_UID = None
+
+
+def _apply_active_root(uid, quiet=False):
+    """pending uid → 全部数据目录常量重绑到 rocomods/<uid>/ (工作树根).
+    所有读取点都是运行时取模块全局 → 重绑后立即跟随; 未登录(_ACTIVE_UID=None)=example兜底根.
+    quiet=True 静默(_push_root高频切换用). 刻意不在重绑清单: XGART(用户自备立绘) = 共享不隔离."""
+    global DATA, MAP, F_EXP, F_LIVE, F_PETS, F_KN, F_DICE, F_PEOPLE, F_ME, F_SIG
+    global F_PRESET, PSET_CFG, HUNT_PATH, LOGS, F_CATCH, F_GATHER, F_FST
+    global CFGDIR, F_ACK, F_NATURE, F_FPSMON, F_FPSCTRL
+    global F_GATHERMAP, F_GLIVE, F_GCOL, F_OWLLIVE, F_OWLTP, F_OWLTR
+    global PETBAG_DIR, F_BAGSNAP, F_BAGCMD, F_BAGRES, F_BAGAUTO, _ACTIVE_UID
+    global F_WEBSW
+    if not uid or uid == _ACTIVE_UID:
+        return
+    root = os.path.join(ROCOROOT, uid)
+    DATA = os.path.join(root, "exploremap")
+    MAP = os.path.join(DATA, "map.jpg")
+    F_EXP = os.path.join(DATA, "explored.txt")
+    F_LIVE = os.path.join(DATA, "live.txt")
+    F_PETS = os.path.join(DATA, "pets.txt")
+    F_KN = os.path.join(DATA, "knights.txt")
+    F_DICE = os.path.join(DATA, "dice.txt")
+    F_PEOPLE = os.path.join(DATA, "people.txt")
+    F_ME = os.path.join(DATA, "me.txt")
+    F_SIG = os.path.join(DATA, "reset.signal")
+    F_PRESET = os.path.join(DATA, "preset.json")
+    PSET_CFG = os.path.join(DATA, "preset_cfg")
+    HUNT_PATH = os.path.join(DATA, "hunt.jsonl")
+    LOGS = os.path.join(root, "log")
+    F_CATCH = os.path.join(LOGS, "CatchStats.txt")
+    F_GATHER = os.path.join(LOGS, "GatherStats.txt")
+    F_FST = os.path.join(LOGS, "FriendState.txt")
+    CFGDIR = os.path.join(root, "config")
+    F_WEBSW = os.path.join(CFGDIR, "WebSwitches.txt")  # [多开v2] 开关按uid隔离(12-31晚用户指令)
+    F_ACK = os.path.join(CFGDIR, "WebAck.txt")
+    F_NATURE = os.path.join(CFGDIR, "Nature.txt")
+    F_FPSMON = os.path.join(CFGDIR, "FPSMon.txt")
+    F_FPSCTRL = os.path.join(CFGDIR, "FPSCtrl.txt")
+    F_GATHERMAP = os.path.join(root, "gather", "gather.txt")
+    F_GLIVE = os.path.join(root, "gather", "live.txt")
+    F_GCOL = os.path.join(root, "gather", "collected.txt")
+    F_OWLLIVE = os.path.join(root, "owls", "live.json")
+    F_OWLTP = os.path.join(root, "owls", "tp_cmd.json")
+    F_OWLTR = os.path.join(root, "owls", "tp_result.json")
+    PETBAG_DIR = os.path.join(root, "petbag")
+    F_BAGSNAP = os.path.join(PETBAG_DIR, "pets_full.json")
+    F_BAGCMD = os.path.join(PETBAG_DIR, "release_cmd.json")
+    F_BAGRES = os.path.join(PETBAG_DIR, "release_result.json")
+    F_BAGAUTO = os.path.join(PETBAG_DIR, "auto_rules.json")
+    _ACTIVE_UID = uid
+    for d in (DATA, LOGS, CFGDIR, os.path.join(root, "gather"),
+              os.path.join(root, "owls"), PETBAG_DIR):
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            pass
+    # Lua无mkdir: uid树的petbag/owls/exploremap目录已由上面建好; 探索地图默认config.txt
+    try:
+        cfg = os.path.join(DATA, "config.txt")
+        if not os.path.exists(cfg):
+            with open(cfg, "w", encoding="utf-8") as f:
+                f.write("# 探索地图配置\r\n# radius= 仅作游戏内探针首值参考; 点亮半径由游戏内环形trace随动实测并写入live.txt\r\nradius=3000\r\n")
+    except OSError:
+        pass
+    # 常用一键设置快照内嵌(pset/preset.json + pset/preset_cfg/*.txt), 每个uid树首切补齐
+    bundled_pset = os.path.join(_Z, "pset")
+    if os.path.isdir(bundled_pset):
+        bpj = os.path.join(bundled_pset, "preset.json")
+        if os.path.isfile(bpj) and not os.path.isfile(F_PRESET):
+            try:
+                shutil.copyfile(bpj, F_PRESET)
+            except OSError:
+                pass
+        bpc = os.path.join(bundled_pset, "preset_cfg")
+        if os.path.isdir(bpc):
+            try:
+                os.makedirs(PSET_CFG, exist_ok=True)
+                for fn in os.listdir(bpc):
+                    dst = os.path.join(PSET_CFG, fn)
+                    if not os.path.isfile(dst):
+                        try:
+                            shutil.copyfile(os.path.join(bpc, fn), dst)
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    # (自动放生默认关只在exe启动时做一次 _reset_bagauto_all — 曾误挂在此: 每次根切换
+    #  含网页看其它账号的250ms轮询push/pop都强制en=false → 开了也白开, 12-31用户报失效)
+    if not quiet:
+        _p(f"[多开] 数据根已切到 rocomods/{uid}/")
+
+
+def _reset_bagauto_file(fp):
+    # 单个auto_rules.json: en不精确等于false一律改写false, 规则保留
+    try:
+        if os.path.isfile(fp):
+            with open(fp, "r", encoding="utf-8") as f:
+                ar = json.load(f)
+            if not isinstance(ar, dict):
+                ar = {"en": False, "rules": []}
+            if not isinstance(ar.get("rules"), list):
+                ar["rules"] = []
+        else:
+            ar = {"en": False, "rules": []}
+        if ar.get("en") is not False:
+            ar["en"] = False
+            with open(fp, "w", encoding="utf-8") as f:
+                json.dump(ar, f, ensure_ascii=False)
+    except (OSError, ValueError):
+        pass
+
+
+def _reset_bagauto_all():
+    # 容量自动放生每次exe启动默认关(11-25用户指定): 兜底树 + 全部uid树各一次.
+    # 只在main启动调用 — 绝不挂进 _apply_active_root (push/pop高频切换会反复kill en)
+    _reset_bagauto_file(F_BAGAUTO)
+    try:
+        for d in os.listdir(ROCOROOT):
+            fp = os.path.join(ROCOROOT, d, "petbag", "auto_rules.json")
+            if os.path.isdir(os.path.join(ROCOROOT, d)) and os.path.isfile(fp):
+                _reset_bagauto_file(fp)
+    except OSError:
+        pass
+
+
+_ROOT_LOCK = threading.Lock()
+_SAVED_ACTIVE = None
+
+
+def _push_root(uid):
+    """[多开v2] 请求级数据根切换: /data?uid= /cfg/web?uid= 按网页所选账号读/写其工作树.
+    锁保护防并发串扰(ThreadingHTTPServer); 读完 _pop_root 恢复活跃根. quiet=不刷日志."""
+    global _SAVED_ACTIVE
+    _ROOT_LOCK.acquire()
+    _SAVED_ACTIVE = _ACTIVE_UID
+    try:
+        if uid and uid != _ACTIVE_UID:
+            _apply_active_root(uid, quiet=True)
+    except Exception:
+        pass
+
+
+def _pop_root():
+    global _SAVED_ACTIVE
+    try:
+        if _SAVED_ACTIVE is not None and _SAVED_ACTIVE != _ACTIVE_UID:
+            _apply_active_root(_SAVED_ACTIVE, quiet=True)
+    except Exception:
+        pass
+    finally:
+        _SAVED_ACTIVE = None
+        _ROOT_LOCK.release()
+
+
+def pick_folder():
+    """[多开v2] 原生文件夹选择对话框(阻塞直到用户选择/取消); 返回绝对路径或None.
+    浏览器网页拿不到绝对路径, 由exe侧弹原生框; topmost保证不被浏览器压住."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        root.focus_force()
+        try:
+            path = filedialog.askdirectory(
+                title="选择游戏根目录 (须包含 Win64\\NRC\\Content\\Paks)")
+        finally:
+            root.destroy()
+        return path or None
+    except Exception:
+        return None
+
+
+def _view_uid(path):
+    """[多开v2] 从请求query取uid(网页所选账号); 无=活跃根"""
+    qu = dict(kv.split("=", 1) for kv in urlparse(path).query.split("&") if "=" in kv)
+    return qu.get("uid") or None
+
+
 _SKILLS = None
 def skill_name(sid):
     global _SKILLS
@@ -505,9 +693,9 @@ HTML = """<!DOCTYPE html>
   #rlist .rwrap{background:rgba(17,24,36,.55);border:1px solid rgba(80,110,150,.25);border-radius:10px;padding:7px 10px 8px;margin:8px 0}
   #rlist .rhint{font-size:11px;color:#7fb0e8;margin:0 0 4px;font-variant-numeric:tabular-nums}
   #rlist .rhint:empty{display:none}
-  #rlist .vchip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;line-height:16px;cursor:pointer;user-select:none;border:1px solid var(--line);color:#a9b8cd;background:rgba(255,255,255,.03);font-weight:400}
-  #rlist .vchip:hover{border-color:#3a5a80}
-  #rlist .vchip.on{background:var(--acdim);border-color:var(--ac);color:var(--ac2);font-weight:600}
+  .vchip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;line-height:16px;cursor:pointer;user-select:none;border:1px solid var(--line);color:#a9b8cd;background:rgba(255,255,255,.03);font-weight:400}
+  .vchip:hover{border-color:#3a5a80}
+  .vchip.on{background:var(--acdim);border-color:var(--ac);color:var(--ac2);font-weight:600}
   #rlist .seglab{font-size:11px;color:#7a8ba3;flex:none;white-space:nowrap}
   #rlist .segdiv{width:1px;height:14px;background:rgba(120,150,190,.25);flex:none;margin:0 3px}
   #rlist .cgrp{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;padding:3px 7px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.02)}
@@ -611,6 +799,8 @@ HTML = """<!DOCTYPE html>
   .bchip:hover{border-color:var(--line2)}
   .bchip i{width:8px;height:8px;border-radius:50%;flex:none}
   .bchip em{font-style:normal;color:var(--tx3);font-size:10px}
+  .bchip.skon{border-color:var(--ac);background:var(--acdim);color:#fff}
+  .bchip.skon em{color:#dfe7f0}
   .ordchip{display:inline-flex;align-items:center;gap:6px;margin:3px;padding:3px 8px 3px 10px;border:1px solid var(--ac);
       border-radius:14px;background:var(--acdim);color:#fff;font-size:12px;cursor:pointer}
   .ordchip b{color:var(--ac2);font-weight:600}
@@ -834,8 +1024,8 @@ HTML = """<!DOCTYPE html>
   #natmarks .nm{font-size:14px;color:#93a3b5;font-weight:600;white-space:nowrap}
   .np{color:#7bd88f;font-weight:600}
   .nn{color:#e5695f;font-weight:600}
-  /* FPS浮窗(FPSMonitor写FPSMon.txt→/data fpsmon): 龙骑士信息面板上方 */
-  /* FPS浮窗(v2): 与龙骑士信息同款面板(共用#hpanel,#rpanel,#fpsbox一套样式), 锚其正下方 */
+  /* FPS浮窗(FPSMonitor写FPSMon.txt→/data fpsmon): 奇遇信息面板上方 */
+  /* FPS浮窗(v2): 与奇遇信息同款面板(共用#hpanel,#rpanel,#fpsbox一套样式), 锚其正下方 */
   /* v3(11-27): box-sizing:border-box — fpPlace按hpanel.offsetWidth设宽, content-box会
      多出padding+border≈30px导致不等宽(用户实测); 输入框可交互(拖拽只从标题行触发);
      原生number spinner藏掉, 换−/+自绘步进按钮(用户: 原生上下键丑) */
@@ -1039,7 +1229,7 @@ HTML = """<!DOCTYPE html>
   #owlL{display:flex;align-items:center;gap:7px;justify-self:end}
   #owlR{display:flex;align-items:center;gap:7px;justify-self:start}
   /* 已点亮/角色位置: 页面右下角竖排(上=已点亮, 下=角色位置), 底边与 dock 底边齐平 */
-  #owlstat{position:fixed;right:12px;bottom:12px;z-index:9;
+  #owlstat{position:fixed;right:12px;bottom:52px;z-index:9;
       display:flex;flex-direction:column;align-items:flex-end;gap:6px}
   #owlstat .dstat{box-shadow:0 6px 20px rgba(0,0,0,.4)}
   /* mestat/pos绿常驻, cnt回退原胶囊配色(12-01晚用户); pos不在大世界=黄+文案"游戏未上线" */
@@ -1111,7 +1301,7 @@ HTML = """<!DOCTYPE html>
       box-shadow:0 9px 22px rgba(0,0,0,.52)}
   #owlFab.on{color:var(--tx);border-color:rgba(148,184,222,.38);
       background:rgba(28,40,57,.94)}
-  #owlpanel{position:fixed;left:50%;bottom:118px;z-index:13;width:min(660px,94vw); /* 13>浮窗12: 抽屉让位后三浮窗正好压在庇护所面板上, 12时龙骑士文字渗进卡片 */
+  #owlpanel{position:fixed;left:50%;bottom:118px;z-index:13;width:min(660px,94vw); /* 13>浮窗12: 抽屉让位后三浮窗正好压在庇护所面板上, 12时奇遇文字渗进卡片 */
       display:flex;flex-direction:column;max-height:min(62vh,560px);overflow:hidden;
       border:1px solid rgba(148,184,222,.22);border-radius:18px;
       background:rgba(13,19,29,.96); /* 12-01晚用户: .78的--panel太透看不清, 近实底 */
@@ -1192,6 +1382,19 @@ HTML = """<!DOCTYPE html>
   <button class="db" id="reset" data-tip="重置探索进度"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
   </div>
 </div>
+<button class="otg on" id="uidbtn" data-tip="当前配置归属(多开按登录uid隔离; 点击选择账号)" style="position:fixed;bottom:30px;left:-999px;z-index:12;display:none"><i></i><span id="uidbtnTx">配置: —</span></button>
+<div id="uidpop" style="position:fixed;z-index:30;display:none;flex-direction:column;gap:6px;min-width:170px;background:var(--panel);border:1px solid rgba(148,184,222,.3);border-radius:16px;padding:8px;box-shadow:0 12px 40px rgba(0,0,0,.55)"></div>
+<div id="bindmask" style="position:fixed;inset:0;background:rgba(2,4,8,.86);z-index:60;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px)">
+  <div style="width:min(480px,92vw);background:var(--panel);border:1px solid rgba(148,184,222,.3);border-radius:16px;padding:22px 24px;box-shadow:0 18px 60px rgba(0,0,0,.6)">
+    <b style="font-size:15px;color:var(--tx)">请先绑定游戏根目录</b>
+    <div class="note" style="margin:8px 0 14px">点击下方按钮 <b>弹出系统文件夹选择框</b>, 选中包含 <b>Win64\\NRC\\Content\\Paks</b> 的目录。多开有多份游戏目录时, 绑定第一份后可稍后在 <b>mod管理</b> 里添加其余目录。</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="mini" id="bindpick" style="padding:10px 20px;color:#7bd88f;border-color:rgba(123,216,143,.45)">📂 选择文件夹</button>
+      <span id="bindpicked" style="font-size:11px;color:var(--tx3);word-break:break-all;flex:1"></span>
+    </div>
+    <div id="binderr" style="color:#ff8a8a;font-size:11px;margin-top:8px;min-height:14px"></div>
+  </div>
+</div>
 <canvas id="cv"></canvas>
 <div id="natbar"><div id="natmarks"></div><div class="nhwrap"><span class="nhead">当前战斗</span><div id="naticons"></div></div><span id="natsegs"></span></div>
 <div id="fpsbox"><div id="fptitle">游戏帧率</div>
@@ -1216,6 +1419,7 @@ HTML = """<!DOCTYPE html>
   <div class="hrow"><span>出没速度</span><b id="hpSpd">0</b><i id="hpLast">星光/奇遇</i></div>
   <div class="hrow"><span>本轮星光</span><b id="hpSpd2">0</b><i id="hpAvg">只均0</i></div>
   <div class="hrow"><span>奇遇</span><b id="hpTot">0</b><i>个</i></div>
+  <div class="hrow"><span>类型</span><b id="hpFlav" style="flex:1;text-align:right;font-size:11px">-</b></div>
   <div class="hrow"><span>清理速度</span><b id="hpClr">0</b><i>s/奇遇</i></div>
   <div class="hrow"><span>清完预计</span><b id="hpEta">0</b></div>
 </div>
@@ -1223,12 +1427,17 @@ HTML = """<!DOCTYPE html>
   <div id="rptitle">预留状态<b id="rpon"></b></div>
   <div id="rpbody"></div>
 </div>
-<div id="owlrow2"><div id="owl2L"><button class="otg off" id="btnAim" title="自瞄辅助"><i></i>自瞄</button><button class="otg off" id="btnChess" title="龙骑士自动清场"><i></i>奇遇清场</button><button class="otg on" id="btnNoenc" title="免战（接触不开战）"><i></i>免战</button></div><button class="otg off" id="btnWatch" title="自动观战"><i></i>自动观战</button><div id="owl2R"><button class="otg off" id="btnFlower" title="自动命定花种"><i></i>自动花种</button><button class="otg off" id="btnLegend" title="自动传说精灵"><i></i>自动传说</button></div></div>
+<div id="owlrow2"><div id="owl2L"><button class="otg off" id="btnAim" title="自瞄辅助"><i></i>自瞄</button><button class="otg off" id="btnChess" title="奇遇自动清场"><i></i>奇遇清场</button><button class="otg on" id="btnNoenc" title="免战（接触不开战）"><i></i>免战</button></div><button class="otg off" id="btnWatch" title="自动观战"><i></i>自动观战</button><div id="owl2R"><button class="otg off" id="btnFlower" title="自动命定花种"><i></i>自动花种</button><button class="otg off" id="btnLegend" title="自动传说精灵"><i></i>自动传说</button></div></div>
 <div id="owlbar"><div id="owlL"><button class="otg on" id="btnGather" title="采集模式"><i></i>采集</button><button class="otg off" id="btnAutoRel" title="容量自动放生"><i></i>自动放生</button><button class="otg off" id="btnCrowd" title="人群隐藏"><i></i>隐藏人群</button></div><div id="owlFab" title="眠枭庇护所传送（点击展开）">庇护所</div><div id="owlR"><button class="otg off" id="btnAfk" title="好友挂机"><i></i>好友挂机</button><button class="otg on" id="btnFade" title="去虚化（关=人物近距虚化恢复）"><i></i>虚化</button><button class="otg act" id="btnHome" title="家园灵感一键收集（点一下触发一次）"><i></i>灵感</button></div></div>
 <div id="handstat"></div>
 <div id="gsel"><button class="otg on" id="gt_plant" title="底图花点显示开关"><i></i>显示花</button><button class="otg on" id="gt_ore" title="底图矿点显示开关"><i></i>显示矿</button></div>
 <div id="peepop"></div>
 <div id="owlstat"><div class="dstat" id="mestat">—</div><div class="dstat" id="cnt">已点亮 0 格</div><div class="dstat" id="pos">—</div></div>
+<div id="uidbar" style="position:fixed;right:12px;bottom:14px;display:flex;align-items:center;gap:6px;background:var(--glass2);border:1px solid var(--line);border-radius:10px;padding:4px 8px;z-index:20">
+  <span style="font-size:11px;color:var(--tx3)">UID</span>
+  <input id="uidedit" autocomplete="off" placeholder="自定义UID" style="width:130px;background:transparent;border:none;outline:none;color:var(--tx);font-size:12px">
+  <span id="uidst" style="font-size:10px;color:var(--tx3)"></span>
+</div>
 <div id="owlpanel">
   <div class="ophead">
     <span class="optitle">庇护所传送</span>
@@ -1249,6 +1458,7 @@ HTML = """<!DOCTYPE html>
     <span class="dtab" data-t="chess">清理奇遇设置</span>
     <span class="dtab" data-t="flower">自动花种设置</span>
     <span class="dtab" data-t="friend">牵手挂机设置</span>
+    <select id="cfguidSel" data-tip="配置归属账号(多开隔离): 当前活跃=跟随最新登录客户端" style="margin-left:auto;align-self:center;padding:3px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(22,32,47,.6);color:var(--tx2);font-size:11px;max-width:130px;display:none"></select>
   </div>
   <div class="dbody" id="dbody"></div>
   <div id="dfoot"></div>
@@ -1264,21 +1474,22 @@ HTML = """<!DOCTYPE html>
 </div>
 <div id="bagov"><div id="bagovc"></div></div>
 <div id="mpanel">
-  <div id="mhead"><b>mod管理</b><span id="mpath" title="点击修改游戏根目录(须包含 Win64\\NRC\\Content\\Paks)"></span><button class="mini" id="malloff" style="margin-left:8px;padding:3px 10px;flex:none;color:#ffd166;border-color:#7a5a20">全取消</button><span id="mclose">✕</span></div>
+  <div id="mhead"><b>mod管理</b><span id="mpath" title="点击添加游戏根目录(多开=多份目录, mod装卸对全部目录生效)"></span><button class="mini" id="mallmain" style="margin-left:8px;padding:3px 10px;flex:none;color:#7bd88f;border-color:rgba(123,216,143,.45)">启动主要功能</button><button class="mini" id="malloff" style="margin-left:8px;padding:3px 10px;flex:none;color:#ffd166;border-color:#7a5a20">全取消</button><span id="mclose">✕</span></div>
+  <div id="mdirlist" style="display:none;padding:6px 14px 0;font-size:11px;color:var(--tx3);line-height:1.9;word-break:break-all"></div>
   <div id="mbody"></div>
   <div id="mfoot"></div>
 </div>
 <script>
 const __BUILD='__BUILD_ID__'; // 版本握手: /data.build不一致=旧标签跑旧JS(新exe已起)→自动重载一次
-const FULL=8192, CELL=2000, GRID=204;
-const PXCM=49.8046875, BASE_X=306000, BASE_Y=408000;
+const FULL=10240, CELL=2000, GRID=255;
+const PXCM=49.8046875, BASE_X=306000, BASE_Y=306000;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 let mapImg=null, mapHi=null, mapHiMs=0, mapSm=null, mapMd=null, mapSmPending=false;
 // 11-29: 雾图按"世界坐标"缓存(替代原来的屏幕坐标 fogCv). 只在 cells 变化时重建,
 //   每帧用与底图相同的源矩形参数贴图, 纯 source-over, 无每帧重建/无 destination-out.
 let fogImg=null, fogVer=-1;
 let maskVer=0;   // 11-29: cells 遮罩版本, 变化时触发雾图重建
-const FOGPX=2048;   // 雾图分辨率: 覆盖整个世界(8192源px). 2048 已是软遮罩的 4 倍需求
+const FOGPX=2048;   // 雾图分辨率: 覆盖整个世界(10240源px)
 let view={z:0, ox:0, oy:0};
 // 11-29: 缩放热窗口 —— 滚轮/缩放动画后 600ms 内视为"运动中", 底图采样降 medium 省 bicubic 开销.
 // 必须在 draw()/wheel 之前声明(let 有 TDZ, 晚声明会在首次赋值时抛错).
@@ -1360,6 +1571,19 @@ function gIconCell(id,type){
   c.drawImage(im,2,2,S-4,S-4); c.restore();
   c.beginPath(); c.arc(S/2,S/2,rad,0,7); c.lineWidth=1.6; c.strokeStyle=ring; c.stroke();
   gIconCells[id]=cn; return cn;
+}
+let uidSaveT=0;
+function wireUid(){
+  const inp=document.getElementById('uidedit'); if(!inp) return;
+  try{ if(document.activeElement!==inp){ inp.value=(cfgData&&cfgData.files&&cfgData.files['UidText.txt']&&cfgData.files['UidText.txt'].keys&&cfgData.files['UidText.txt'].keys.uid_text)||''; } }catch(e){}
+  inp.oninput=()=>{
+    clearTimeout(uidSaveT);
+    uidSaveT=setTimeout(async()=>{
+      const st=document.getElementById('uidst');
+      const err=await postJson('/cfg',{uid:cfgUid(),file:CFG_FILES.uid,set:{uid_text:inp.value.trim()}});
+      if(st) st.textContent=err?('失败:'+err):('已保存 '+(inp.value.trim()===''?'(隐藏)':'游戏内约1秒生效'));
+    },700);
+  };
 }
 function petUid(p){ // 稳定uid: 同点位堆叠宠逐只区分, 选中不再按坐标距离误命中
   // FNV-1a(k) 代替序号Map: 旧版Map满8000整体clear→全场uid换血→smoothPos认领风暴=图标疯狂闪烁
@@ -2429,7 +2653,9 @@ document.getElementById('mestat').onclick=()=>{
   document.getElementById('peepop').classList.toggle('open',peepOpen);
   if(peepOpen) renderPeep();
 };
-function applyData(d){ // 数据落地: REST poll与WS推送(11-28 WS化)共用, 纯同步无重入
+function applyData(d, via){ // 数据落地: REST poll与WS推送(11-28 WS化)共用, 纯同步无重入
+  // [多开v2] 正在查看其它账号(CFGUID≠活跃)时跳过WS推送的活跃数据 — 视图保持所选账号
+  if(via==='ws'&&viewUid()) return;
     // 版本握手: build不一致=这个标签还在跑旧exe的旧JS(缩放/闪/卡三次踩坑的根因) → 重载一次
     if(d.build && __BUILD && d.build!==__BUILD && sessionStorage.getItem('rl')!==d.build){
       try{ sessionStorage.setItem('rl', d.build); }catch(e){}
@@ -2474,6 +2700,8 @@ function applyData(d){ // 数据落地: REST poll与WS推送(11-28 WS化)共用,
     if($('f_seen')) renderSeen(); // 自瞄筛选页开着的才刷(其余页面无此元素)
     if(plTab==='chat') renderPeeps();
     if(plistPending && Date.now()-plistLastT>=800) renderPlist();
+    const ub=document.getElementById('uidbar');
+    if(ub) ub.style.display='flex';
     const pe=document.getElementById('pos');
     if(player&&player.x){
       pe.textContent=player.x.toFixed(0)+', '+player.y.toFixed(0)+' · '+player.scene+' · 精灵 '+pets.length;
@@ -2541,9 +2769,33 @@ function applyData(d){ // 数据落地: REST poll与WS推送(11-28 WS化)共用,
       if(gq.length) people=people.concat(gq);
       ghostsActive=gh;
     }
-    const ktotal=(d.knights&&d.knights.total)||0;
+    const knstale=(d.knights&&d.knights.stale)||false;
+    if(d.cur&&d.cur.uid){ CURUID=d.cur.uid; CURNAME=d.cur.name||d.cur.uid;
+      // [多开v2] uid选择器+dock右侧切换按钮: 数据同源(uid_name.txt全部已见账号)
+      const lst=d.cur.list||[]; UIDLIST=lst; const cs=document.getElementById('cfguidSel');
+      if(cs){ const sel=CFGUID||'';
+        const sig=CURUID+'|'+lst.map(x=>x[0]).join(',');
+        if(cs._sig!==sig){ cs._sig=sig;
+          cs.innerHTML='<option value="">当前活跃'+(CURNAME?('('+CURNAME+')'):'')+'</option>'
+            +lst.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
+          cs.value=sel&&(lst.some(x=>x[0]===sel)||sel===CURUID)?sel:'';
+          if(cs.value!==sel){ CFGUID=null; cs.value=''; } } }
+      uidBtnRefresh(); uidBtnPlace(); uidbarPrefill(); }
+    const ktotal=knstale?0:((d.knights&&d.knights.total)||0);
     const ht=document.getElementById('hpTot');
     if(ht) ht.textContent=ktotal;
+    /* 口味→记忆类型 (玩家确认): 莓果→污染(酸涩) 彩虹→奇异(奇妙) 白→美好回忆 */
+    const FLAV2TYPE={'莓果':'污染','彩虹':'奇异','白':'美好回忆'};
+    const FLAVORD=['奇异','污染','美好回忆'];
+    const hf=document.getElementById('hpFlav');
+    if(hf){
+      const flv=knstale?{}:((d.knights&&d.knights.flavors)||{});
+      const byT={};
+      Object.entries(flv).forEach(([f,n])=>{const t=FLAV2TYPE[f]||f; byT[t]=(byT[t]||0)+n;});
+      const rest=Object.keys(byT).filter(t=>!FLAVORD.includes(t));
+      const ord=FLAVORD.filter(t=>byT[t]).concat(rest);
+      hf.innerHTML=ord.map(t=>esc(t)+'×'+byT[t]).join('<br>')||'-';
+    }
     if(ktotal===0){ knMon.t=0; knMon.ts=Date.now(); }
     else if(knMon.t===null||knMon.t===0){ knMon.t=ktotal; knMon.ts=Date.now(); }
     else if(ktotal!==knMon.t){
@@ -2557,10 +2809,17 @@ function applyData(d){ // 数据落地: REST poll与WS推送(11-28 WS化)共用,
     }
     updEta();
 }
+function viewUid(){ // [多开v2] 正在查看的账号(null=活跃客户端) — 选了别的账号时WS推送跳过+REST带uid
+  return (CFGUID&&CFGUID!==CURUID)?CFGUID:null;
+}
+function cuq(pre){ // 配置归属账号query参数(数据/背包/统计/狩猎/owl/底图) — 缺省=活跃根
+  return cfgUid()?(pre+'uid='+encodeURIComponent(cfgUid())):'';
+}
 async function poll(){
-  if(dead||wsOpen) return; // WS在线时REST只作断线兜底(11-28 WS化)
+  if(dead||(wsOpen&&!viewUid())) return; // WS在线且看活跃客户端时REST只作断线兜底; 看其它账号=REST带uid轮询
   try{
-    const r=await fetch('/data?light=1'); // 250ms兜底轮询: 省掉cells(6089条)/reserve/gcol大字段(11-27优化)
+    const uq=viewUid()?('&uid='+encodeURIComponent(viewUid())):'';
+    const r=await fetch('/data?light=1'+uq); // 250ms兜底轮询: 省掉cells(6089条)/reserve/gcol大字段(11-27优化)
     if(!r.ok) return;
     if(dead){ // 服务重启回来→自动复活overlay(配合build握手=旧标签自愈)
       dead=false; failN=0;
@@ -2586,7 +2845,7 @@ function wsConnect(){
   try{ ws=new WebSocket('ws://'+location.host+'/ws'); }catch(e){ return; }
   ws.onopen=()=>{ wsOpen=true; wsTries=0;
     if(dead){ dead=false; failN=0; const ov=document.getElementById('deadov'); if(ov) ov.remove(); } };
-  ws.onmessage=ev=>{ try{ applyData(JSON.parse(ev.data)); }catch(e){ jserr('ws:'+(e.message||e)); } };
+  ws.onmessage=ev=>{ try{ applyData(JSON.parse(ev.data),'ws'); }catch(e){ jserr('ws:'+(e.message||e)); } };
   ws.onclose=()=>{ wsOpen=false; ws=null; setTimeout(wsConnect, Math.min(4000, 400*++wsTries)); };
   ws.onerror=()=>{ try{ ws.close(); }catch(e){} };
 }
@@ -2600,7 +2859,8 @@ async function pollSlow(){
   if(dead||slowBusy) return;
   slowBusy=true;
   try{
-    const r=await fetch('/data'); if(!r.ok) return;
+    const uq=viewUid()?('?uid='+encodeURIComponent(viewUid())):'';
+    const r=await fetch('/data'+uq); if(!r.ok) return;
     const d=await r.json();
     renderReserve(d.reserve);
     if(d.gcol) gcol=d.gcol;
@@ -2734,8 +2994,14 @@ const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function dfoot(m){$('dfoot').textContent=m||'';}
 
-const CFG_FILES={aim:'AimFilter.txt',chess:'ChessSweep.txt',flower:'FlowerSweep.txt',friend:'FriendAFK.txt'};
+const CFG_FILES={aim:'AimFilter.txt',chess:'ChessSweep.txt',flower:'FlowerSweep.txt',friend:'FriendAFK.txt',uid:'UidText.txt'};
 let cfgData=null, curTab=null, statsData=null, statsTimer=null, statsSub='catch';
+let CURUID=null; // 当前活跃客户端 uid
+let CURNAME=null; // 当前活跃客户端名字
+let UIDLIST=[]; // 全部已见uid [[uid,name],...] (uid_name.txt)
+let CFGUID=null; // 配置tab的uid选择器选中项 (null=跟随当前活跃) [多开v2]
+function cfgUid(){ return CFGUID||CURUID; }
+function uidName(u){ return u===CURUID?(CURNAME||u):((UIDLIST.find(x=>x[0]===u)||[,''])[1]||u); }
 const foldIds=['foldNat','foldAb'], foldOpen={}; let abHideNone=false;
 let ballOrder=[], natSel={}, reserveRows=[];
 
@@ -2750,6 +3016,8 @@ function openDrawer(tab){
   if(!show){closeDrawer(); return;}
   dr.classList.add('open'); curTab=tab; drawerFollow(true); uiAnim(340);
   document.querySelectorAll('.dtab').forEach(t=>t.classList.toggle('on',t.dataset.t===tab));
+  const cs=$('cfguidSel'); // [多开v2] uid选择器只在配置类tab显示
+  if(cs) cs.style.display=['aim','chess','flower','friend'].indexOf(tab)>=0?'':'none';
   if(tab==='stats'){
     renderStats();
   }else if(tab==='owl'){
@@ -2792,7 +3060,7 @@ syncGsel();
 /* 庇护所传送: dock正上方按钮=开合面板(11-28用户: 不上图/不用悬浮窗); 抽屉tab「我拥有的果实」看自己的果实 */
 if(!gmode){ $('btnGather').classList.remove('on'); $('btnGather').classList.add('off'); }
 // ---- 网页开关组(dock第二组): 游戏内全部热键已移除, 状态以WebSwitches.txt为准 ----
-// 自瞄/人群隐藏/免战/自动观战/刷花种/传说刷/龙棋士清场/好友挂机 = 开关(缺键=不干预);
+// 自瞄/人群隐藏/免战/自动观战/刷花种/传说刷/奇遇清场/好友挂机 = 开关(缺键=不干预);
 // 灵感收集 = 点一下触发一次. 游戏内Lua每秒轮询WebSwitches.txt施加.
 const webIds={aim:'btnAim',crowd:'btnCrowd',noenc:'btnNoenc',watch:'btnWatch',
   flower:'btnFlower',legend:'btnLegend',chess:'btnChess',afk:'btnAfk',fade:'btnFade'};
@@ -2805,9 +3073,11 @@ function toastAck(msg){ const t=$('webtoast'); if(!t) return; t.textContent=msg;
 for(const k in webIds){ $(webIds[k]).onclick=()=>{ const b=$(webIds[k]); const onn=!b.classList.contains('on');
   b.classList.toggle('on',onn); b.classList.toggle('off',!onn);
   const body={}; body[k]=onn?1:0;
+  const vu=viewUid(); if(vu) body.uid=vu; // [多开v2] 开关写入所选账号(缺省=活跃)
   fetch('/cfg/web',{method:'POST',body:JSON.stringify(body)}); }; }
 $('btnHome').onclick=()=>{ toastAck('灵感收集: 已触发(看游戏内提示)');
-  fetch('/cfg/web',{method:'POST',body:JSON.stringify({home_run:1})}); };
+  const hb={home_run:1}; const hu=viewUid(); if(hu) hb.uid=hu;
+  fetch('/cfg/web',{method:'POST',body:JSON.stringify(hb)}); };
 let natLast='';
 function natColored(t){ // 11-29用户: 性格改三行布局 —— 性格名垂直居中于 "+项" "-项" 之间
   // 输入 "踏实+生命-速度" → 左列性格名(居中) / 右列两行(+绿 -红)
@@ -2911,7 +3181,7 @@ $('fpsdef').onclick=()=>{ fetch('/cfg/fps',{method:'POST',body:JSON.stringify({b
   $('fpsin').value=''; toastAck('游戏默认: 不干预后台帧数');
 }).catch(()=>toastAck('设置失败: 管理包服务未响应')); };
 for(const b of document.querySelectorAll('#dico .db')){const i=document.createElement('i');i.className='fl';b.prepend(i);} // 流光内层
-$('hpanel').classList.add('open'); $('btnHunt').classList.add('on'); // 龙骑士信息默认打开
+$('hpanel').classList.add('open'); $('btnHunt').classList.add('on'); // 奇遇信息默认打开
 /* URL ?tab=owl|bag|stats 直接开对应抽屉(调试/收藏链接用) */
 try{ const _q=new URLSearchParams(location.search);
   const _t=_q.get('tab');
@@ -2919,11 +3189,84 @@ try{ const _q=new URLSearchParams(location.search);
   if(_q.get('owl')==='1') setTimeout(()=>{ owlToggle(true); },500); // 调试/收藏链接: 直接展开庇护所面板
 }catch(e){}
 document.querySelectorAll('.dtab').forEach(t=>t.onclick=()=>openDrawer(t.dataset.t));
+function applyCfgUid(){ // [多开v2] uid切换公共落点(选择器/dock按钮共用): 同步两处UI+作废配置缓存重拉
+  const cs=$('cfguidSel'); if(cs) cs.value=CFGUID||'';
+  cfgData=null; const _d=$('dbody'); if(_d){_d._tabSig=null;_d._sigTab=null;}
+  if(curTab&&['aim','chess','flower','friend'].indexOf(curTab)>=0) renderCfg(curTab);
+  uidBtnRefresh();
+  uidbarPrefill(); // 切换归属 → uidbar回填该uid的uid_text
+  // 整页数据+开关状态跟随所选账号: 作废慢字段签名→强制pollSlow全量, poll立即拉开关态
+  slowHash=null; pollSlow(); poll();
+  try{ if($('mpanel')&&$('mpanel').classList.contains('open')) renderMods(); }catch(e){}
+  try{ if(sliceWorker) sliceWorker.postMessage({t:'src',
+    url:location.origin+'/map.jpg'+cuq('?')}); }catch(e){} // [多开v2] 底图按所选账号重载(uid树自备map.jpg)
+  dfoot(CFGUID?('配置来源: '+uidName(CFGUID)):'配置来源: 当前活跃');
+}
+function uidBtnRefresh(){ const b=$('uidbtn'); if(!b) return;
+  b.classList.add('on'); // 常绿(免战同款绿点; 用户指定样式)
+  $('uidbtnTx').textContent='配置: '+(CFGUID?uidName(CFGUID):(CURNAME||CURUID||'—'));
+}
+let uidbarLoadedUid='__init__';
+function uidbarPrefill(){ // 右下角uidbar回填: 主动拉当前归属uid的配置(此前只在打开配置tab后
+  // 经loadCfg→wireUid回填, 页面刚开cfgData=null → 之前设置的uid_text带不出来)
+  const u=cfgUid()||'';
+  if(uidbarLoadedUid===u) return;
+  uidbarLoadedUid=u;
+  fetch('/cfg'+(u?('?uid='+encodeURIComponent(u)):'')).then(r=>r.ok?r.json():null).then(d=>{
+    if(!d||!d.files) return;
+    cfgData=cfgData||d; // 顺带预热配置tab缓存(同一uid, 仅当还没有缓存)
+    const inp=document.getElementById('uidedit');
+    if(inp&&document.activeElement!==inp){
+      const v=(d.files['UidText.txt']&&d.files['UidText.txt'].keys&&d.files['UidText.txt'].keys.uid_text)||'';
+      if(inp.value!==v) inp.value=v;
+    }
+  }).catch(()=>{});
+}
+function uidBtnPlace(){ const d=$('dock'),b=$('uidbtn'); if(!d||!b) return;
+  const r=d.getBoundingClientRect(); // 贴dock栏右侧外部(dock居中动态宽, JS定位)
+  if(r.width){ b.style.left=Math.round(r.right+10)+'px'; b.style.display=''; }
+}
+addEventListener('resize',uidBtnPlace); uidBtnPlace();
+function uidPopRender(){ // 气泡选项: 当前活跃 + 各已见账号; 当前选中=绿(on)
+  const pop=$('uidpop'); if(!pop) return;
+  const opts=[['','当前活跃'+(CURNAME?'('+CURNAME+')':'')]]
+    .concat(UIDLIST.filter(x=>x[0]!==CURUID).map(x=>[x[0],x[1]]));
+  pop.innerHTML=opts.map(o=>{
+    const sel=(CFGUID||'')===o[0];
+    return `<button class="otg ${sel?'on':'off'}" data-u="${o[0]}" style="width:100%;justify-content:flex-start">${esc(o[1])}${sel?' ✓':''}</button>`;
+  }).join('');
+  pop.querySelectorAll('button[data-u]').forEach(b=>b.onclick=(e)=>{
+    e.stopPropagation();
+    CFGUID=b.dataset.u||null; applyCfgUid(); uidPopToggle(false); });
+}
+function uidPopPlace(){ const b=$('uidbtn'),pop=$('uidpop'); if(!b||!pop) return;
+  const r=b.getBoundingClientRect();
+  pop.style.left=Math.round(r.right+8)+'px';
+  // 右上展开: 气泡底边=按钮底边齐平, 向上生长(不挡dock/底部元素)
+  pop.style.top='auto';
+  pop.style.bottom=Math.round(window.innerHeight-r.bottom)+'px';
+}
+function uidPopToggle(show){ const pop=$('uidpop'); if(!pop) return;
+  const s=(show===undefined)?(pop.style.display==='none'||!pop.style.display):show;
+  if(s){ uidPopRender(); uidPopPlace(); pop.style.display='flex'; }
+  else pop.style.display='none';
+}
+$('uidbtn').onclick=(e)=>{ e.stopPropagation(); uidPopToggle(); }; // 点开气泡→点对应项切换
+document.addEventListener('click',e=>{ const pop=$('uidpop');
+  if(pop&&pop.style.display==='flex'&&!pop.contains(e.target)
+     &&e.target.id!=='uidbtn'&&!($('uidbtn')&&$('uidbtn').contains(e.target))) uidPopToggle(false); });
+addEventListener('resize',()=>uidPopToggle(false));
+$('cfguidSel').onchange=function(){ // [多开v2] 切配置归属: 作废缓存重拉该uid的配置
+  CFGUID=this.value||null;
+  applyCfgUid();
+};
+try{ wireUid(); }catch(e){} // uidbar(右下角)输入框页面加载即接线 — 此前只在打开配置tab后wire, 未开tab时输入不自动保存
+try{ uidbarPrefill(); }catch(e){} // 页面加载即回填已设置的uid_text(此前要开过配置tab才回填)
 
 async function pollStats(){
   if(!curTab) return;
   try{
-    const r=await fetch('/stats');
+    const r=await fetch('/stats'+cuq('?'));
     if(!r.ok) return;
     statsData=await r.json();
     if(curTab==='stats') renderStats();
@@ -3045,7 +3388,7 @@ function legendHtml(entries){
     `<u>${esc(e[0])}</u><b>${e[1]}</b><span class="note">${(100*e[1]/tot).toFixed(0)}%</span></div>`).join('');
 }
 
-/* ---- 狩猎统计(11-12): hunt.jsonl增量解析 → 龙骑士出没速度+清理速度+形态计数 ----
+/* ---- 狩猎统计(11-12): hunt.jsonl增量解析 → 奇遇出没速度+清理速度+形态计数 ----
    cap行k分类: sy=异色 fq=奇异(blood_id=24) np=污染(blood_id=23或mt&4+32+128)
    ch=混乱(mt&2) gl=琉璃(mt&8); kn行in/out=骑士出现/消失(dur=存活秒=清理耗时) */
 const hunt={off:0,pend:'',cap:0,kn_in:0,kn_out:0,sy:0,fq:0,np:0,ch:0,gl:0,
@@ -3062,7 +3405,7 @@ hunt.midnight=huntMid(); // 11-15修复: 原恒0→所有行都算"今日", 今�
    均值取最近8次; 总量归零(战斗/离开大世界)=重新武装不计; 刷新/上涨只挪表不计时 */
 const knMon={t:null,ts:0,durs:[]};
 function huntMean(a){return a.length?a.reduce((s,x)=>s+x,0)/a.length:null;}
-/* 清完预计=龙骑士总数×平均清理耗时(每-1间隔均值, 最近8次); 阿拉伯数字+中文单位 */
+/* 清完预计=奇遇总数×平均清理耗时(每-1间隔均值, 最近8次); 阿拉伯数字+中文单位 */
 function fmtEta(s){
   s=Math.round(s);
   if(s<60) return s+'秒';
@@ -3076,13 +3419,13 @@ function updEta(){
   const md=huntMean(knMon.durs)||0;
   el.textContent=fmtEta(md*(knMon.t||0));
 }
-/* FPS浮窗(v3): 与龙骑士信息同款面板+同宽, 默认最顶(链: FPS→龙骑士信息→预留; 11-27用户),
-   可拖, 拖过=尊重落点; 未拖过时粘在龙骑士信息上方跟随 */
+/* FPS浮窗(v3): 与奇遇信息同款面板+同宽, 默认最顶(链: FPS→奇遇信息→预留; 11-27用户),
+   可拖, 拖过=尊重落点; 未拖过时粘在奇遇信息上方跟随 */
 let fpX=292, fpY=12, fpDrag=null, fpShift=0, fpUserMoved=false;
 function fpPlace(){ const p=$('fpsbox');
-  const hw=$('hpanel').offsetWidth; if(hw>0) p.style.width=hw+'px'; // 宽度=龙骑士信息(11-27用户)
+  const hw=$('hpanel').offsetWidth; if(hw>0) p.style.width=hw+'px'; // 宽度=奇遇信息(11-27用户)
   p.style.left=fpX+'px'; p.style.top=fpY+'px'; p.style.transform='translateX('+(-fpShift)+'px)'; }
-/* 龙骑士信息面板: 默认锚FPS浮窗正下方, 整体可拖动 */
+/* 奇遇信息面板: 默认锚FPS浮窗正下方, 整体可拖动 */
 let hpX=292, hpY=60, hpDrag=null, hpShift=0, hpUserMoved=false;
 function hpPlace(){ const p=$('hpanel'); p.style.left=hpX+'px'; p.style.top=hpY+'px';
   p.style.transform='translateX('+(-hpShift)+'px)'; // 让位走 transform: 不 layout、不重算 blur
@@ -3142,7 +3485,7 @@ document.addEventListener('mousemove',e=>{
       hpX+=v[0]; hpY+=v[1]; clamp();
     }
   }
-  const fp=$('fpsbox'); // FPS浮窗被拖离原位后, 龙骑士信息也不得压上去
+  const fp=$('fpsbox'); // FPS浮窗被拖离原位后, 奇遇信息也不得压上去
   if(fp.classList.contains('open') && fpUserMoved){
     for(let k=0;k<3;k++){
       const v=sepRects(hpX-hpShift,hpY,p.offsetWidth,p.offsetHeight,fpX-fpShift,fpY,fp.offsetWidth,fp.offsetHeight);
@@ -3154,9 +3497,9 @@ document.addEventListener('mousemove',e=>{
 });
 document.addEventListener('mouseup',()=>{hpDrag=null; $('hpanel').classList.remove('dragging');});
 const fpRight=Math.max(plistClosed?12:292, window.innerWidth-$('hpanel').offsetWidth-14);
-$('fpsbox').classList.add('open'); // FPS浮窗默认开, 最顶(龙骑士信息上面, 11-27用户)
+$('fpsbox').classList.add('open'); // FPS浮窗默认开, 最顶(奇遇信息上面, 11-27用户)
 fpX=fpRight; fpY=12; fpPlace();
-hpX=fpRight; hpY=12+$('fpsbox').offsetHeight+10; // 龙骑士信息锚FPS正下方(链顶=FPS)
+hpX=fpRight; hpY=12+$('fpsbox').offsetHeight+10; // 奇遇信息锚FPS正下方(链顶=FPS)
 hpPlace(); window.hpReady=true;
 /* ---- 预留状态浮窗(v4.7 reserve_status.txt): 每规则一行, 没出=红字"没有" / 出了=绿字"有" ---- */
 let rpX=292, rpY=216, rpDrag=null, rsvLast='', rpShift=0, rpUserMoved=false;
@@ -3164,7 +3507,7 @@ const rsvEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 function rpPlace(){ const p=$('rpanel'); p.style.left=rpX+'px'; p.style.top=rpY+'px';
   p.style.transform='translateX('+(-rpShift)+'px)'; }
 $('btnRsv').onclick=()=>{ $('rpanel').classList.toggle('open'); $('btnRsv').classList.toggle('on'); };
-$('rpanel').classList.add('open'); $('btnRsv').classList.add('on'); // 默认打开(龙骑士信息同款)
+$('rpanel').classList.add('open'); $('btnRsv').classList.add('on'); // 默认打开(奇遇信息同款)
 $('rpanel').addEventListener('mousedown',e=>{
   if(e.button!==0) return;
   rpUserMoved=true;
@@ -3201,9 +3544,9 @@ document.addEventListener('mousemove',e=>{
   rpPlace();
 });
 document.addEventListener('mouseup',()=>{rpDrag=null; $('rpanel').classList.remove('dragging');});
-rpX=hpX; rpY=hpY+$('hpanel').offsetHeight+10; // 默认锚龙骑士信息正下方(链: FPS→龙骑士信息→预留)
+rpX=hpX; rpY=hpY+$('hpanel').offsetHeight+10; // 默认锚奇遇信息正下方(链: FPS→奇遇信息→预留)
 rpPlace(); window.rpReady=true;
-function fpChain(){ // FPS=链顶: 高度变化(统计行显隐)→下方两窗未拖过时重锚正下方(链: FPS→龙骑士信息→预留)
+function fpChain(){ // FPS=链顶: 高度变化(统计行显隐)→下方两窗未拖过时重锚正下方(链: FPS→奇遇信息→预留)
   if($('hpanel').classList.contains('open')&&!hpUserMoved){
     hpX=fpX; hpY=fpY+$('fpsbox').offsetHeight+10; hpPlace(); }
   if($('rpanel').classList.contains('open')&&!rpUserMoved){
@@ -3325,7 +3668,7 @@ function huntResetLocal(){
   hunt.midnight=huntMid();knMon.durs=[];updEta();
 }
 async function huntClr(){
-  const err=await postJson('/huntclr',{});
+  const err=await postJson('/huntclr'+cuq('?'),{});
   if(err){dfoot('狩猎统计清空失败: '+err);return;}
   huntResetLocal();
   dfoot('狩猎统计已清空(累计/今日/骑士计数全归零)');
@@ -3333,7 +3676,7 @@ async function huntClr(){
 }
 async function pollHunt(){
   try{
-    const r=await fetch('/hunt?off='+hunt.off);
+    const r=await fetch('/hunt?off='+hunt.off+cuq('&'));
     if(!r.ok) return;
     const j=await r.json();
     hunt.off=j.off|0;
@@ -3393,10 +3736,11 @@ async function loadCfg(force){
   // 有缓存就直接用(force=true 时强制重拉).
   if(cfgData && !force) return;
   try{
-    const r=await fetch('/cfg');
+    const r=await fetch('/cfg'+(cfgUid()?('?uid='+encodeURIComponent(cfgUid())):''));
     if(!r.ok) return;
     cfgData=await r.json();
     const _d=$('dbody'); if(_d){ _d._tabSig=null; _d._sigTab=null; } // 新数据=必须重建
+    try{ wireUid(); }catch(e){}
   }catch(e){}
 }
 
@@ -3421,7 +3765,7 @@ function syncAutoRel(){ // dock⚡总开关=唯一入口(游戏内实时开关, 
 }
 async function postAutoEn(v){
   const r=await fetch('/bag/autoen',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({en:v})});
+      body:JSON.stringify(Object.assign({en:v}, cfgUid()?{uid:cfgUid()}:{}))});
   const j=await r.json();
   if(j.err) throw new Error(j.err);
   autoEn=j.en===true; syncAutoRel();
@@ -3432,18 +3776,18 @@ $('btnAutoRel').onclick=async()=>{
     $('btnAutoRel').dataset.tip='容量自动放生: '+(v?'已开':'已关');
   }catch(e){ syncAutoRel(); }
 };
-(async()=>{ try{ const r=await fetch('/bag/auto'); const j=await r.json();
+(async()=>{ try{ const r=await fetch('/bag/auto'+cuq('?')); const j=await r.json();
     autoEn=j.en===true; }catch(e){} syncAutoRel(); })();
 async function renderMods(){
   const d=$('mbody');
   d.innerHTML='加载中...';
   try{
-    const r=await fetch('/mods');
+    const r=await fetch('/mods'+cuq('?'));
     mmData=await r.json();
     if(mmData.err){ d.innerHTML='清单读取失败: '+esc(mmData.err); return; }
   }catch(e){ d.innerHTML='请求失败: '+e; return; }
   try{
-    const r2=await fetch('/bag/auto');
+    const r2=await fetch('/bag/auto'+cuq('?'));
     autoEn=(await r2.json()).en===true;
   }catch(e){ autoEn=false; }
   drawMods();
@@ -3451,6 +3795,7 @@ async function renderMods(){
 function drawMods(){
   const d=$('mbody');
   drawGamePath();
+  drawGameDirs(); // [多客户端] 已绑定目录清单
   const tags=[...new Set(mmData.mods.map(m=>m.tag||'未分类'))];
   if(!tags.includes(mmTag)) mmTag='';
   const chips=`<div style="display:flex;flex-wrap:wrap;gap:2px;margin:2px 0 10px">
@@ -3488,7 +3833,7 @@ function drawMods(){
 async function toggleMod(id,on){
   try{
     const r=await fetch('/mods',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id,on})});
+        body:JSON.stringify(Object.assign({id,on}, cfgUid()?{uid:cfgUid()}:{}))});
     const j=await r.json();
     if(j.err){ mfoot('失败: '+j.err); }
     else{
@@ -3500,6 +3845,29 @@ async function toggleMod(id,on){
   }catch(e){ mfoot('请求失败: '+e); }
 }
 $('btnMods').onclick=()=>toggleMods();
+$('mallmain').onclick=async()=>{
+  // [多开v2] 一键启动主要功能 = 安装除"花与矿15倍"以外的全部mod (用户12-31指定)
+  const MAIN_EXCLUDE=new Set(['oreflower']);
+  const list=mmData.mods.filter(m=>!m.installed&&!MAIN_EXCLUDE.has(m.id)&&m.store);
+  if(!list.length){ mfoot('主要功能已全部启动'); return; }
+  const b=$('mallmain'); b.disabled=true;
+  let bad=0;
+  for(let i=0;i<list.length;i++){
+    const m=list[i];
+    mfoot('启动主要功能 '+(i+1)+'/'+list.length+': '+m.name);
+    try{
+      const r=await fetch('/mods',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(Object.assign({id:m.id,on:true}, cfgUid()?{uid:cfgUid()}:{}))});
+      const j=await r.json();
+      if(j.err){ bad++; continue; }
+      m.installed=true;
+    }catch(e){ bad++; }
+  }
+  b.disabled=false;
+  drawMods();
+  mfoot(bad?('主要功能启动完成, '+bad+'个失败'):'主要功能已启动 '+list.length+'个 (除花与矿15倍)');
+  toastAck(bad?('启动主要功能: '+bad+'个失败'):'启动主要功能: 已装'+list.length+'个mod');
+};
 $('malloff').onclick=async()=>{
   const list=mmData.mods.filter(m=>m.installed);
   if(!list.length){ mfoot('没有已安装的mod'); return; }
@@ -3511,7 +3879,7 @@ $('malloff').onclick=async()=>{
     mfoot('全取消中 '+(i+1)+'/'+list.length+': '+m.name);
     try{
       const r=await fetch('/mods',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({id:m.id,on:false})});
+          body:JSON.stringify(Object.assign({id:m.id,on:false}, cfgUid()?{uid:cfgUid()}:{}))});
       const j=await r.json();
       if(j.err){ bad++; continue; }
       m.installed=false;
@@ -3569,26 +3937,87 @@ $('ps_list').addEventListener('click',async e=>{
 $('btnPreset').onclick=()=>{ $('psetov').classList.add('open'); $('btnPreset').classList.add('on'); loadPset(); };
 $('btnOpenMods').onclick=async()=>{
   try{
-    const r=await fetch('/openmods',{method:'POST'});
+    const r=await fetch('/openmods',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(cfgUid()?{uid:cfgUid()}:{})});
     const j=await r.json().catch(()=>({}));
     if(j.err){ dfoot('打开失败: '+j.err); }
   }catch(e){ dfoot('打开失败: '+e); }
 };
 $('mclose').onclick=()=>toggleMods(false);
-/* 游戏根路径: 标题栏chip点击→prompt输入→/gamedir校验(须含Win64/NRC/Content/Paks)+存%APPDATA% */
-function drawGamePath(){ const el=$('mpath'); if(el&&mmData) el.textContent=mmData.gamedir||''; }
+/* 游戏根路径: [多客户端] 支持绑定多份目录(多开=多份游戏根) — chip点击=添加, 列表可删.
+   服务端mod装卸对全部绑定目录生效; installed=全部目录都有才算装上 */
+function drawGamePath(){ const el=$('mpath'); if(!el||!mmData) return;
+  const gs=mmData.gamedirs||[];
+  el.textContent=gs.length>1?('游戏目录 ×'+gs.length):(mmData.gamedir||'未绑定');
+  el.title=(gs.length?gs.map((g,i)=>(i+1)+'. '+g).join('\\n'):'点击添加游戏根目录')
+    +'\\n点击添加游戏根目录(须包含 Win64\\NRC\\Content\\Paks)';
+}
+function drawGameDirs(){ // 已绑定目录清单(≥2份时展开, 每份可✕移除)
+  const dl=$('mdirlist'); if(!dl) return;
+  const gs=(mmData&&mmData.gamedirs)||[];
+  if(gs.length<2){ dl.innerHTML=''; dl.style.display='none'; return; }
+  dl.style.display='';
+  dl.innerHTML=gs.map(g=>`<div>▸ ${esc(g)} <a data-d="${esc(g)}" title="移除此目录" style="color:#ff8a8a;cursor:pointer;margin-left:6px">✕</a></div>`).join('');
+  dl.querySelectorAll('a[data-d]').forEach(a=>a.onclick=async()=>{
+    try{
+      const r=await fetch('/gamedir',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(Object.assign({op:'del',path:a.dataset.d}, cfgUid()?{uid:cfgUid()}:{}))});
+      const j=await r.json();
+      if(!j.err){ mmData.gamedirs=j.gamedirs; mmData.bound=j.bound; mmData.gamedir=j.dir;
+        drawGamePath(); drawGameDirs(); mfoot('已移除: '+a.dataset.d); }
+    }catch(e){ mfoot('请求失败: '+e); }
+  });
+}
 $('mpath').onclick=async()=>{
-  const cur=(mmData&&mmData.gamedir)||'';
-  const np=prompt('输入游戏根目录 (须包含 Win64\\NRC\\Content\\Paks):', cur);
-  if(np===null) return;
-  try{
-    const r=await fetch('/gamedir',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({path:np})});
-    const j=await r.json();
-    if(j.err){ mfoot('失败: '+j.err); return; }
-    mmData.gamedir=j.dir; drawGamePath(); mfoot('游戏路径已保存: '+j.dir);
-  }catch(e){ mfoot('请求失败: '+e); }
+  // [多开v2] 原生文件夹选择框替代手输prompt; withUid=true=绑到所选账号专属
+  const b=$('mpath'); b.disabled=true;
+  await bindPickFlow({textContent:x=>mfoot(x)}, (j2)=>{
+    mmData.gamedir=j2.dir; mmData.gamedirs=j2.gamedirs; mmData.bound=true;
+    drawGamePath(); drawGameDirs();
+    mfoot('游戏目录已保存(共'+((j2.gamedirs||[]).length)+'份): '+j2.dir);
+  }, true);
+  b.disabled=false;
 };
+/* [强制绑定] 首次进入网页: 未绑定游戏根目录 → 全屏拦截, 绑定成功才放行 */
+async function bindCheck(){
+  try{
+    const r=await fetch('/mods'); mmData=await r.json();
+  }catch(e){ return; }
+  if(mmData && mmData.bound===false){
+    $('bindmask').style.display='flex';
+    return;
+  }
+  drawGamePath();
+}
+async function bindPickFlow(er, ok, withUid){
+  // [多开v2] 原生文件夹选择: /pickdir弹系统框(请求阻塞到用户选择) → /gamedir校验绑定.
+  // withUid=true=绑到所选账号专属(rocomods/<uid>/gamedir.txt); false=全局绑定(强制绑定浮层用,
+  // 否则全局bound恒空→每次启动都要重绑)
+  try{
+    const r=await fetch('/pickdir',{method:'POST'});
+    const j=await r.json();
+    if(!j.path){ er.textContent='未选择文件夹'; return false; }
+    const r2=await fetch('/gamedir',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(Object.assign({op:'add',path:j.path}, (withUid&&cfgUid())?{uid:cfgUid()}:{}))});
+    const j2=await r2.json();
+    if(j2.err){ er.textContent=j2.err; return false; }
+    if(ok) ok(j2);
+    return true;
+  }catch(e){ er.textContent='请求失败: '+e; return false; }
+}
+$('bindpick').onclick=async()=>{
+  const er=$('binderr'); const b=$('bindpick');
+  er.textContent=''; b.disabled=true;
+  const okbind=await bindPickFlow(er, (j2)=>{
+    mmData=Object.assign(mmData||{}, {gamedir:j2.dir, gamedirs:j2.gamedirs, bound:true});
+    $('bindpicked').textContent='已绑定: '+j2.dir;
+    $('bindmask').style.display='none';
+    drawGamePath(); drawGameDirs();
+    dfoot('游戏根目录已绑定: '+j2.dir);
+  });
+  b.disabled=false;
+};
+bindCheck();
 $('mmask').onclick=()=>toggleMods(false);
 addEventListener('keydown',e=>{if(e.key==='Escape')toggleMods(false);});
 
@@ -3623,7 +4052,7 @@ async function renderCfg(tab){
 async function doClean(scope, btn){
   try{
     const r=await fetch('/clean',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({scope})});
+        body:JSON.stringify(Object.assign({scope}, cfgUid()?{uid:cfgUid()}:{}))});
     const j=await r.json();
     if(scope==='mod'){  // 服务端已截hunt.jsonl+删petbag快照; 网页侧同步归零(11-25用户指令)
       huntResetLocal();
@@ -3638,7 +4067,8 @@ async function doClean(scope, btn){
 }
 $('btnCleanMod').onclick=function(){doClean('mod',this);};
 $('btnCleanCrash').onclick=function(){doClean('crash',this);};
-$('btnOpenCfg').onclick=()=>fetch('/opendir',{method:'POST'});
+$('btnOpenCfg').onclick=()=>fetch('/opendir',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(cfgUid()?{uid:cfgUid()}:{})});
 /* 视角跟随全自动(无按钮): 拖底图释放, 停5s回锁 — 处理器在cv mousedown/mousemove/mouseup */
 
 /* ---- 瞄准过滤 AimFilter.txt ---- */
@@ -3775,7 +4205,7 @@ async function saveAim(){
 /* ---- 下棋 ChessSweep.txt ---- */
 const BALLS=[['捕光球',100285,'S1','#8fd694'],['奇趣球',100290,'S2','#6db3f2'],
              ['童话球',100982,'S3','#b28ff2'],['失重球',100983,'S4','#f2b263'],
-             ['拼图球',100984,'S5','#f28b82']];
+             ['拼图球',100984,'S5','#f28b82'],['棉棉球',100985,'S6','#f2a2c4']];
 const BALL_BY_ID={}; BALLS.forEach(b=>BALL_BY_ID[String(b[1])]=b[0]+'('+b[2]+')');
 const NAT=[['大胆','物攻','物防'],['固执','物攻','魔攻'],['调皮','物攻','魔防'],
   ['勇敢','物攻','速度'],['逞强','物攻','生命'],['稳重','物防','物攻'],['天真','物防','魔攻'],
@@ -3808,12 +4238,14 @@ function natMatrix(cur,multi){
   return h+'</table>';
 }
 function natLabel(n){ return n?(n.charAt(0)==='+'?n+' 整行':n):'任意性格'; }
-const DEF={dice_gate_grace:'12',engage_delay:'0.6',mutate_delay:'0.5',catch_delay:'1.2'};
+const DEF={engage_delay:'0.6',catch_delay:'1.2'};
 const ACT_SEG=[['catch','捕捉'],['kill','打死'],['flee','退出战斗']];
-const TPCN={p:'普通',h:'混乱',y:'异色',q:'奇异'};
+const TPCN={p:'普通',w:'污染',y:'异色',q:'奇异'};
 
+let sweepKindsSel=['酸涩','奇妙','美好'];
 function renderChess(e){
   const k=e.keys||{};
+  sweepKindsSel=(k.sweep_kinds||'酸涩,奇妙,美好').split(',').map(s=>s.trim()).filter(Boolean);
   ballOrder=(k.balls||'').split(',').map(s=>s.trim()).filter(Boolean).map(t=>BALL_BY_ID[t]||t);
   natSel={};
   (k.nature_hit||'').split(',').map(s=>s.trim()).filter(Boolean).forEach(n=>natSel[n]=true);
@@ -3833,10 +4265,12 @@ function renderChess(e){
           if(c.includes('<')) wt2=n; else wt=n;
         });
       }
+      const gen=(p[7]||'').trim().toLowerCase();
       return {name:p[0].trim(),nat:(p[1]||'').trim(),cnt:(p[2]||'').trim(),
         bd:bd,wt:wt,wt2:wt2,
         vc:(p[4]||'').trim(),tp:(p[5]||'').trim(),
-        orw:(orw==='or'||orw==='1')};
+        orw:(orw==='or'||orw==='1'),
+        gen:gen.startsWith('m')?'m':(/母|雌|女|^f/.test(gen)?'f':'')};
     });
   const gv=(key,d)=>esc(k[key]!==undefined?k[key]:d);
   $('dbody').innerHTML=`
@@ -3847,14 +4281,6 @@ function renderChess(e){
      <div style="margin-top:6px"><button class="mini" id="ball_undo">撤销末尾</button>
        <button class="mini" id="ball_clear">清空</button></div>
    </div>
-   <div class="card"><h4>龙龙骰</h4>
-     <div class="frow"><label class="gl">地上骰</label>
-       <span class="ctl">${sw('c_autodice',k.auto_dice==='1','自动处理')}</span></div>
-     <div class="frow"><label class="gl">可用骰</label>
-       <span class="ctl">${sw('c_wu',k.dice_wu==='1','污染骰')}${sw('c_qi',k.dice_qi==='1','奇异骰')}</span></div>
-     <div class="frow"><label class="gl">优先使用</label>
-       <span class="ctl">${seg('c_dorder',[['qi','奇异骰'],['wu','污染骰']],k.dice_order)}</span></div>
-   </div>
    <div class="card"><h4>破壳特殊形态动作</h4>
      <div class="frow"><label class="gl" style="color:#4dd0e1;font-weight:700">奇异精灵</label>
        <span class="ctl">${seg('c_aqs',ACT_SEG,k.act_qs||'catch')}</span></div>
@@ -3862,6 +4288,15 @@ function renderChess(e){
        <span class="ctl">${seg('c_awr',ACT_SEG,k.act_wr||'catch')}</span></div>
      <div class="frow"><label class="gl" style="background:linear-gradient(90deg,#ff6b6b,#ffb86c,#7bd88f,#6fb3ff,#b48cff);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700">异色精灵</label>
        <span class="ctl">${seg('c_ays',ACT_SEG,k.act_ys||'catch')}</span></div>
+   </div>
+   <div class="card"><h4>清理范围</h4>
+     <div class="frow"><label class="gl">要清的云朵</label>
+       <span class="cgrp" id="sk_grp">
+         <span class="bchip${sweepKindsSel.includes('酸涩')?' skon':''}" data-k="酸涩"><i style="background:#f28b82"></i>酸涩的记忆<em>出污染</em></span>
+         <span class="bchip${sweepKindsSel.includes('奇妙')?' skon':''}" data-k="奇妙"><i style="background:#b48cff"></i>奇妙的记忆<em>出奇异</em></span>
+         <span class="bchip${sweepKindsSel.includes('美好')?' skon':''}" data-k="美好"><i style="background:#e8ecf2"></i>美好的记忆<em>出异色</em></span>
+       </span>
+     </div>
    </div>
    <div class="card" id="rsv_card"><h4>预留规则</h4>
      <div class="frow"><label class="gl">总开关</label>
@@ -3885,12 +4320,8 @@ function renderChess(e){
        <span class="ctl"><input type="text" id="c_engageto" value="${gv('engage_to','')}"><span class="unit">秒</span></span></div>
      <div class="frow"><label class="gl">单场战斗超时</label>
        <span class="ctl"><input type="text" id="c_battleto" value="${gv('battle_to','')}"><span class="unit">秒</span></span></div>
-     <div class="frow"><label class="gl">骰子gate宽限</label>
-       <span class="ctl"><input type="text" id="c_gate" value="${gv('dice_gate_grace',DEF.dice_gate_grace)}"><span class="unit">秒</span></span></div>
      <div class="frow"><label class="gl">进下一个棋子延迟</label>
        <span class="ctl"><input type="text" id="c_edelay" value="${gv('engage_delay',DEF.engage_delay)}"><span class="unit">秒</span></span></div>
-     <div class="frow"><label class="gl">壳破后上骰延迟</label>
-       <span class="ctl"><input type="text" id="c_mdelay" value="${gv('mutate_delay',DEF.mutate_delay)}"><span class="unit">秒</span></span></div>
      <div class="frow"><label class="gl">壳破后丢球延迟</label>
        <span class="ctl"><input type="text" id="c_cdelay" value="${gv('catch_delay',DEF.catch_delay)}"><span class="unit">秒</span></span></div>
    </div>
@@ -4010,6 +4441,9 @@ function renderChess(e){
          <span class="cgrp">
            <span class="seglab">血脉</span>
            ${Object.keys(TPCN).map(t=>`<span class="vchip${tp.includes(t)?' on':''}" data-t="${t}">${TPCN[t]}</span>`).join('')}
+           <span class="seglab">性别</span>
+           <span class="vchip${r.gen==='m'?' on':''}" data-g="m">公</span>
+           <span class="vchip${r.gen==='f'?' on':''}" data-g="f">母</span>
          </span>
        </div>${(r.wt||r.wt2)?`
        <div class="note" style="margin:4px 0 0;font-size:11px">旧体重条件${r.wt?' ≥'+esc(r.wt):''}${r.wt2?' ≤'+esc(r.wt2):''}（保留；点选体型后会替换）</div>`:''}
@@ -4027,7 +4461,13 @@ function renderChess(e){
     document.querySelectorAll('#rlist .r_name').forEach(inp=>inp.addEventListener('change',()=>{
       fetchHint(+inp.closest('.rwrap').dataset.i, inp.value.trim());
     }));
-    document.querySelectorAll('#rlist .vchip:not(.r_orsw)').forEach(c=>c.onclick=()=>c.classList.toggle('on'));
+    document.querySelectorAll('.vchip:not(.r_orsw)').forEach(c=>c.onclick=()=>{
+      if(c.dataset.g){
+        const w2=c.closest('.rwrap');
+        w2.querySelectorAll('.vchip[data-g]').forEach(x=>x.classList.remove('on'));
+        if(!c.classList.contains('on'))c.classList.add('on');
+      } else c.classList.toggle('on');
+    });
     document.querySelectorAll('#rlist .r_orsw').forEach(c=>c.onclick=()=>{
       c.classList.toggle('on'); c.textContent=c.classList.contains('on')?'或':'和';
     });
@@ -4036,7 +4476,7 @@ function renderChess(e){
       if(inp&&inp.value.trim()) fetchHint(+w.dataset.i, inp.value.trim());
     });
   };
-  $('r_add').onclick=()=>{harvestReserve(); reserveRows.push({name:'',nat:'',cnt:'1',bd:'',wt:'',wt2:'',vc:'',tp:'phy',orw:false}); syncReserve();};
+  $('r_add').onclick=()=>{harvestReserve(); reserveRows.push({name:'',nat:'',cnt:'1',bd:'',wt:'',wt2:'',vc:'',tp:'phy',orw:false,gen:''}); syncReserve();};
   const syncReserveUI=()=>{
     const on=$('c_ron').checked;
     $('old_nat_card').style.display=on?'none':'';
@@ -4067,6 +4507,12 @@ function renderChess(e){
     });
   };
   syncOrder(); syncNat(); syncReserve(); syncReserveUI(); migrateLegacy();
+  document.querySelectorAll('#sk_grp .bchip').forEach(b=>b.onclick=()=>{
+    const kk=b.dataset.k;
+    const ix=sweepKindsSel.indexOf(kk);
+    if(ix>=0){sweepKindsSel.splice(ix,1); b.classList.remove('skon');}
+    else{sweepKindsSel.push(kk); b.classList.add('skon');}
+  });
   $('c_save').onclick=saveChess;}
 /* 顶层(12-04修): 收rlist行编辑态回reserveRows — renderChess局部绑定与saveChess都要用,
    原renderChess局部const导致saveChess引用炸(ReferenceError: harvestReserve is not defined) */
@@ -4087,6 +4533,8 @@ function harvestReserve(){
       reserveRows[i].tp=[...w.querySelectorAll('.vchip[data-t].on')].map(c=>c.dataset.t).join('');
       const osw=w.querySelector('.r_orsw');
       reserveRows[i].orw=!!(osw&&osw.classList.contains('on'));
+      const gsel=w.querySelector('.vchip[data-g].on');
+      reserveRows[i].gen=gsel?gsel.dataset.g:'';
     }
   });
 }
@@ -4096,15 +4544,17 @@ function numOk(s,what,float){
   return ok?null:(what+' 要'+(float?'数字':'整数')+', 现在是: '+s);
 }
 async function saveChess(){
-  const errs=['c_nskip','c_engageto','c_battleto','c_gate'].map(id=>numOk($(id).value.trim(),id,false))
-    .concat(['c_edelay','c_mdelay','c_cdelay'].map(id=>numOk($(id).value.trim(),id,true)))
+  if(!cfgData){ try{ const r=await fetch('/cfg'); if(r.ok) cfgData=await r.json(); }catch(e){} }
+  if(!cfgData||!cfgData.files||!cfgData.files[CFG_FILES.chess]){ dfoot('配置数据未加载, 请关掉重开清理奇遇设置面板再保存'); return; }
+  const errs=['c_nskip','c_engageto','c_battleto'].map(id=>numOk($(id).value.trim(),id,false))
+    .concat(['c_edelay','c_cdelay'].map(id=>numOk($(id).value.trim(),id,true)))
     .filter(Boolean);
   const rules=[];
   harvestReserve();
   reserveRows.forEach((r,ix)=>{
     const name=r.name||'', nat=r.nat||'';
-    const bd=r.bd||'', wt=r.wt||'', wt2=r.wt2||'', vc=r.vc||'', tp=r.tp||'';
-    if(!name&&!nat&&!bd&&!wt&&!wt2&&!vc&&!tp) return;
+    const bd=r.bd||'', wt=r.wt||'', wt2=r.wt2||'', vc=r.vc||'', tp=r.tp||'', gen=r.gen||'';
+    if(!name&&!nat&&!bd&&!wt&&!wt2&&!vc&&!tp&&!gen) return;
     const wte=numOk(wt,'规则#'+(ix+1)+' 体重≥',true)||numOk(wt2,'规则#'+(ix+1)+' 体重≤',true);
     if(wte){errs.push(wte); return;}
     if(wt&&wt2&&parseFloat(wt)>parseFloat(wt2)){
@@ -4113,8 +4563,8 @@ async function saveChess(){
     }
     const cl=[]; if(wt)cl.push('>='+wt); if(wt2)cl.push('<='+wt2);
     const spec=bd||cl.join('/');
-    /* 数量已取消: 第3段固定写1(仅旧格式占位), 只要符合就预留; 第7段or=声音或体型任一, 省略=和 */
-    rules.push([name,nat,'1',spec,vc,tp].concat(r.orw?['or']:[]).join(','));
+    /* 第3段固定1(旧格式占位); 第7段or/and, 第8段性别(m/f) — 固定8段防错位, 尾空段无害 */
+    rules.push([name,nat,'1',spec,vc,tp,r.orw?'or':'and',gen].join(','));
   });
   if(errs.length){dfoot(errs.join('; ')); return;}
   const p=cfgData.files[CFG_FILES.chess].present||{};
@@ -4125,27 +4575,25 @@ async function saveChess(){
   }).join(',');
   const natureHit=Object.keys(natSel).join(',');
   const raw={
-    balls:balls, auto_dice:$('c_autodice').checked?'1':'0',
-    dice_wu:$('c_wu').checked?'1':'0', dice_qi:$('c_qi').checked?'1':'0',
-    dice_order:segv('c_dorder'), nature_hit:natureHit,
+    balls:balls, nature_hit:natureHit,
     nature_act:segv('c_nact'), nature_skip_n:$('c_nskip').value.trim(),
     reserve_on:$('c_ron').checked?'1':'0',
     reserve:rules.join(';'),
     act_qs:segv('c_aqs'), act_wr:segv('c_awr'), act_ys:segv('c_ays'),
+    sweep_kinds:sweepKindsSel.join(','),
     engage_to:$('c_engageto').value.trim(), battle_to:$('c_battleto').value.trim(),
-    dice_gate_grace:$('c_gate').value.trim(),
-    engage_delay:$('c_edelay').value.trim(), mutate_delay:$('c_mdelay').value.trim(),
+    engage_delay:$('c_edelay').value.trim(),
     catch_delay:$('c_cdelay').value.trim()
   };
-  const defOf={balls:'',auto_dice:'0',dice_wu:'0',dice_qi:'0',dice_order:'qi',nature_hit:'',
+  const defOf={balls:'',nature_hit:'',
     nature_act:'skip',nature_skip_n:'',reserve_on:'0',reserve:'',
     act_qs:'catch',act_wr:'catch',act_ys:'catch',
+    sweep_kinds:'酸涩,奇妙,美好',
     engage_to:'',battle_to:'',
-    dice_gate_grace:DEF.dice_gate_grace,engage_delay:DEF.engage_delay,
-    mutate_delay:DEF.mutate_delay,catch_delay:DEF.catch_delay};
+    engage_delay:DEF.engage_delay,catch_delay:DEF.catch_delay};
   const set={};
   for(const kk in raw){ if(p[kk]||raw[kk]!==defOf[kk]) set[kk]=raw[kk]; }
-  const err=await postJson('/cfg',{file:CFG_FILES.chess,set});
+  const err=await postJson('/cfg',{uid:cfgUid(),file:CFG_FILES.chess,set});
   dfoot(err?('保存失败: '+err):'已保存 ChessSweep — 游戏开着约2秒热生效');
 }
 
@@ -4175,7 +4623,7 @@ function renderFlower(e){
     const defOf={escape_shiny:'0',max_catch:'',pace:'fast'};
     const set={};
     for(const kk in raw){ if(p[kk]||raw[kk]!==defOf[kk]) set[kk]=raw[kk]; }
-    const err=await postJson('/cfg',{file:CFG_FILES.flower,set});
+    const err=await postJson('/cfg',{uid:cfgUid(),file:CFG_FILES.flower,set});
     dfoot(err?('保存失败: '+err):'已保存 FlowerSweep — 游戏开着约2秒热生效');
   };}
 
@@ -4215,7 +4663,7 @@ function renderFriend(e){
       shell_juneng:'0',escape_to:''};
     const set={};
     for(const kk in raw){ if(p[kk]||raw[kk]!==defOf[kk]) set[kk]=raw[kk]; }
-    const err=await postJson('/cfg',{file:CFG_FILES.friend,set});
+    const err=await postJson('/cfg',{uid:cfgUid(),file:CFG_FILES.friend,set});
     dfoot(err?('保存失败: '+err):'已保存 FriendAFK — 游戏开着约2秒热生效');
   };}
 
@@ -4256,7 +4704,7 @@ async function bagFetch(){
   // 打开背包tab时openDrawer主动拉一次; 放生中(autoBusy)强制轮询以收放生回执.
   if(curTab!=='bag' && !autoBusy) return;
   try{
-    const r=await fetch('/bag'); if(!r.ok) return;
+    const r=await fetch('/bag'+cuq('?')); if(!r.ok) return;
     const j=await r.json();
     const snap=j.snap||null;
     bagData=snap?{pets:Array.isArray(snap.pets)?snap.pets:[], boxes:Array.isArray(snap.boxes)?snap.boxes:[],
@@ -4289,7 +4737,7 @@ function loadOwl(){
   owlLiveFetch();
 }
 async function owlLiveFetch(){
-  try{ const r=await fetch('/owl/live'); if(r.ok) owlLive=await r.json(); }catch(e){}
+  try{ const r=await fetch('/owl/live'+cuq('?')); if(r.ok) owlLive=await r.json(); }catch(e){}
   renderOwlFloat();
   if(curTab==='owl') renderOwl();
 }
@@ -4438,7 +4886,7 @@ async function owlTp(cid,wm,name){
 }
 async function owlTpCheck(){
   try{
-    const r=await fetch('/owl/tpresult'); if(!r.ok) return;
+    const r=await fetch('/owl/tpresult'+cuq('?')); if(!r.ok) return;
     const j=await r.json(); if(!j||!j.id) return;
     const ms=parseInt(String(j.id).split('-')[0],10)||0;      // id=毫秒时间戳-cid
     if(Math.abs(ms-owlTpAt)>15000) return;                    // 旧回执不算
@@ -4663,7 +5111,7 @@ async function openAutoDialog(){
   if(!bagData){ dfoot('快照未加载'); return; }
   if(autoRules===null){
     try{
-      const r=await fetch('/bag/auto'); const j=await r.json();
+      const r=await fetch('/bag/auto'+cuq('?')); const j=await r.json();
       autoRules=Array.isArray(j.rules)?j.rules:[];
     }catch(e){ autoRules=[]; }
   }
@@ -4737,7 +5185,7 @@ function renderAutoDialog(){
 async function saveAutoRules(){
   try{
     const r=await fetch('/bag/auto',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({rules:autoRules})});
+      body:JSON.stringify(Object.assign({rules:autoRules}, cfgUid()?{uid:cfgUid()}:{}))});
     const j=await r.json();
     if(j.err){ dfoot('规则保存失败: '+j.err); return; }
     if(Array.isArray(j.rules)) autoRules=j.rules;
@@ -4930,7 +5378,7 @@ mapImg.onload=()=>{ // 2048缩略层: 缩放动画期间每帧都是新scale→1
       //   在最大倍率(1.16)下, 8192 层提供 1655px 细节铺满 1920px 视口, 已与 16384 原图
       //   肉眼无差(视口只有 1920px, 超过就是过采样). 所以再造一个 8192 层作为"最高清晰度",
       //   从此不再碰 16384 —— 既保清晰, 又彻底消除卡顿.
-      +"const b0=await createImageBitmap(b,{resizeWidth:8192,resizeHeight:8192,resizeQuality:'high'});"
+      +"const b0=await createImageBitmap(b,{resizeWidth:10240,resizeHeight:10240,resizeQuality:'high'});"
       +"const b1=await createImageBitmap(b,{resizeWidth:4096,resizeHeight:4096,resizeQuality:'high'});"
       +"const b2=await createImageBitmap(b,{resizeWidth:2048,resizeHeight:2048,resizeQuality:'medium'});"
       +"postMessage({ok:1,bmp:b0,bmp1:b1,bmp2:b2});"
@@ -4939,7 +5387,7 @@ mapImg.onload=()=>{ // 2048缩略层: 缩放动画期间每帧都是新scale→1
     w.onmessage=e=>{ const m=e.data||{};
       if(m.ok && m.bmp){
         mapHi=m.bmp;                 // 8192: 最高清晰度(替代 16384 原图, 从此不碰原图)
-        mapHiMs=8192/FULL;
+        mapHiMs=10240/FULL;
         mapSm=m.bmp1||null;          // 4096: 常规层
         mapMd=m.bmp2||null;          // 2048: 动画期
       } else { mapHi=null; mapSm=null; mapMd=null; if(window.jserr) jserr('sm:'+ (m.err||'worker-null')); }
@@ -4956,7 +5404,7 @@ const avaImg=new Image(); avaImg.src='/avatar.jpg';
 (async()=>{
   gmode=false; localStorage.setItem('gmode','0');
   $('btnGather').classList.remove('on'); $('btnGather').classList.add('off'); syncGsel(); draw();
-  try{ await fetch('/cfg/web',{method:'POST',body:JSON.stringify({noenc:1,fade:0})}); }catch(e){}
+  try{ await fetch('/cfg/web',{method:'POST',body:JSON.stringify(Object.assign({noenc:1,fade:0}, cfgUid()?{uid:cfgUid()}:{}))}); }catch(e){}
   try{ const r=await fetch('/bag/auto'); const j=await r.json();
     if(j.en===true) await postAutoEn(false); }catch(e){}
 })();
@@ -5015,6 +5463,10 @@ def reset_pending():
 def trigger_reset():
     """写入reset.signal+后台清扫: 游戏开着时mod约1秒内消费(清cells/pets内存+文件)
     后写done(手动重置按钮用)."""
+    try:  # [多开v2] 未登录无uid且根exploremap已清时按需建(仅此时才创建, 不再启动期预建)
+        os.makedirs(os.path.dirname(F_SIG), exist_ok=True)
+    except OSError:
+        pass
     with open(F_SIG, "w", encoding="utf-8") as f:
         f.write("reset")
 
@@ -5108,15 +5560,16 @@ def read_gcol():
 # 网页开关组(config/WebSwitches.txt): 各mod Lua ~1秒轮询自己关心的键并施加.
 # 开关键缺文件/缺键=Lua不干预; 触发键(home_run/give_run+give_gid)=时间戳变化执行一次.
 WEB_KEYS = ("aim", "crowd", "noenc", "watch", "flower", "legend", "chess", "afk", "fade")
-_websw_c = {"m": None, "v": {}}
+_websw_c = {"p": None, "m": None, "v": {}}
 
 
 def web_sw():
+    # [多开v2] WebSwitches按uid隔离(uid config/WebSwitches.txt) — 缓存键=路径+mtime
     try:
         mt = os.path.getmtime(F_WEBSW)
     except OSError:
         return {"fade": 1}  # 去虚化缺文件=开(与FadeComponent v4 Lua默认一致)
-    if mt == _websw_c["m"]:
+    if mt == _websw_c["m"] and _websw_c["p"] == F_WEBSW:
         return _websw_c["v"]
     v = {}
     try:
@@ -5128,6 +5581,7 @@ def web_sw():
                 v[k] = int(m.group(1))
         _websw_c["v"] = v
         _websw_c["m"] = mt
+        _websw_c["p"] = F_WEBSW
     except OSError:
         pass
     _websw_c["v"].setdefault("fade", 1)
@@ -5536,15 +5990,28 @@ def read_radius():
 
 
 def read_knights():
-    # knights.txt="total,big,small" 当前场景龙骑士(棋士NPC)计数, mod每0.6s重写
+    # knights.txt="total,big,small|口味段" 当前场景奇遇道具计数, mod每0.6s重写
     try:
+        age = time.time() - os.path.getmtime(F_KN)
         with open(F_KN, "r", encoding="utf-8", errors="replace") as f:
-            parts = f.read().strip().split(",")
+            main_seg, _, flav_seg = f.read().strip().partition("|")
+            parts = main_seg.split(",")
         if len(parts) == 3:
-            return {"total": int(parts[0]), "big": int(parts[1]), "small": int(parts[2])}
+            fl = {}
+            for seg in flav_seg.split(","):
+                if "=" in seg:
+                    k2, v2 = seg.rsplit("=", 1)
+                    try:
+                        fl[k2] = int(v2)
+                    except ValueError:
+                        pass
+            r = {"total": int(parts[0]), "big": int(parts[1]), "small": int(parts[2]), "flavors": fl}
+            if age > 8:
+                r["stale"] = True
+            return r
     except (OSError, ValueError):
         pass
-    return {"total": 0, "big": 0, "small": 0}
+    return {"total": 0, "big": 0, "small": 0, "stale": True}
 
 
 def read_reserve():
@@ -5797,11 +6264,14 @@ AIM_KEYS = {"miss", "autoon", "gap", "charge", "hit_stop", "clean_polluted", "ra
 AIM_DROP = {"auto", "dice_limit", "dice_link"}  # v47.21 auto废弃+11-15骰联动退役, 读入即丢保存即删
 SCHEMA_KEYS = {
     "ChessSweep.txt": {"balls", "auto_dice", "dice_wu", "dice_qi", "dice_order",
+                       "dice_pick", "dice_clear",
                        "nature_hit", "nature_act", "nature_skip_n", "engage_to",
                        "battle_to", "dice_gate_grace", "engage_delay",
                        "mutate_delay", "catch_delay",
-                       "reserve_on", "reserve", "act_qs", "act_wr", "act_ys"},
+                       "reserve_on", "reserve", "act_qs", "act_wr", "act_ys",
+                       "act_normal", "sweep_kinds"},
     "FlowerSweep.txt": {"escape_shiny", "max_catch", "pace"},
+    "UidText.txt": {"uid_text"},
     "FriendAFK.txt": {"pace", "cancel_delay", "follow_fight", "follow_flee",
                       "shell_juneng", "escape_to"},
 }
@@ -5814,10 +6284,12 @@ def split_value(v):
     return v.rstrip(), ""
 
 
-def read_cfg_all():
+def read_cfg_all(uid=None):
+    # uid=显式指定(uid选择器) → rocomods/<uid>/config; 缺省=CFGDIR(跟随ACTIVE_ROOT)
+    cfgdir = os.path.join(ROCOROOT, uid, "config") if uid else CFGDIR
     out = {}
     for fname in ["AimFilter.txt"] + list(SCHEMA_KEYS):
-        path = os.path.join(CFGDIR, fname)
+        path = os.path.join(cfgdir, fname)
         known = AIM_KEYS if fname == "AimFilter.txt" else SCHEMA_KEYS[fname]
         entry = {"exists": os.path.isfile(path), "keys": {}, "present": {}}
         if fname == "AimFilter.txt":
@@ -5853,14 +6325,20 @@ def _write_lines(path, lines):
         f.write("\n".join(lines) + "\n")
 
 
-def save_schema_cfg(fname, updates):
+def save_schema_cfg(fname, updates, uid=None):
     """schema键行内原位替换(保留行内#注释); 文件里没有的键追加到文件尾. 未知键不动."""
-    path = os.path.join(CFGDIR, fname)
+    # uid=显式指定(uid选择器) → rocomods/<uid>/config; 缺省=CFGDIR(跟随ACTIVE_ROOT)
+    cfgdir = os.path.join(ROCOROOT, uid, "config") if uid else CFGDIR
+    try:
+        os.makedirs(cfgdir, exist_ok=True)
+    except OSError:
+        pass
+    path = os.path.join(cfgdir, fname)
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
     else:
-        return "配置文件不存在: " + fname
+        lines = []
     seen = set()
     for i, line in enumerate(lines):
         m = KEY_RE.match(line)
@@ -5977,14 +6455,50 @@ def aim_range_cm():
     return _AIM_RANGE["cm"]
 
 
-def game_dir():
+def game_dirs():
+    # [多客户端] 绑定的全部游戏根目录 (F_GAMEDIR 每行一个; 旧单行文件天然兼容).
+    # 只返回真实绑定过的条目(不做兜底) — 网页"强制绑定"判定依据 bound=bool(game_dirs())
+    out = []
     try:
         with open(F_GAMEDIR, encoding="utf-8") as f:
-            p = f.read().strip()
-        if p and os.path.isdir(p):
-            return p
+            for ln in f.read().splitlines():
+                p = ln.strip().strip('"')
+                if p and p not in out:
+                    out.append(p)
     except OSError:
         pass
+    return out
+
+
+def game_dirs_for(uid=None):
+    """[多开v2] uid专属游戏目录绑定(rocomods/<uid>/gamedir.txt); 该uid未单独绑定时回落全局绑定"""
+    if uid:
+        f = os.path.join(ROCOROOT, uid, "gamedir.txt")
+        out = []
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for ln in fh.read().splitlines():
+                    p = ln.strip().strip('"')
+                    if p and p not in out:
+                        out.append(p)
+        except OSError:
+            pass
+        if out:
+            return out
+    return game_dirs()
+
+
+def _write_gamedirs(lst, path=None):
+    path = path or F_GAMEDIR
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lst) + ("\n" if lst else ""))
+
+
+def game_dir():
+    ds = game_dirs()
+    if ds and os.path.isdir(ds[0]):
+        return ds[0]
     return r"F:\WeGameApps\rail_apps\洛克王国：世界(2002304)"
 
 
@@ -5992,14 +6506,129 @@ def game_mods_dir():
     return os.path.join(game_dir(), "Win64", "NRC", "Content", "Paks", "mods")
 
 
-def read_mods():
-    # 清单=RocoModsManager/mods.json(28项); installed=清单文件全部在游戏mods目录
+def read_curuid():
+    # 当前活跃客户端: pending_uid.txt="uid\t名字" (loader登录后写); 名字映射=uid_name.txt
+    # list=全部已见uid(网页配置tab的uid选择器); ACTIVE_ROOT 兜底=共享树时 uid=None
+    uid = name = None
+    lst = []
+    try:
+        with open(os.path.join(ROCOROOT, "uid_name.txt"), "r", encoding="utf-8", errors="replace") as f:
+            for ln in f.read().splitlines():
+                u2, _, n2 = ln.partition("\t")
+                if u2 and n2.strip():
+                    lst.append([u2, n2.strip()])
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(ROCOROOT, "pending_uid.txt"), "r", encoding="utf-8", errors="replace") as f:
+            uid, _, nm = f.read().strip().partition("\t")
+            uid = uid.strip() or None
+            nm = nm.strip()
+    except OSError:
+        nm = None
+    if uid:
+        name = nm or next((n for u, n in lst if u == uid), uid)
+    return {"uid": uid, "name": name, "list": lst}
+
+
+def _seed_fallback_config():
+    """[多开v2] example/config = 登录前兜底配置(=新uid迁移模板), exe启动播种.
+    优先旧根rocomods/config(真实调, 历史机器) → exe内嵌cfg快照(全新机器); 只补缺不覆盖.
+    WebSwitches.txt一并纳入(开关按uid隔离后, example/config是登录前+新uid的家);
+    旧根级共享文件rocomods/WebSwitches.txt(12-31曾短暂上移)一次性迁入后删除."""
+    try:
+        os.makedirs(CFGDIR, exist_ok=True)
+    except OSError:
+        return
+    websw = os.path.join(CFGDIR, "WebSwitches.txt")
+    if not os.path.isfile(websw):
+        old_shared = os.path.join(ROCOROOT, "WebSwitches.txt")
+        try:
+            if os.path.isfile(old_shared):
+                shutil.copyfile(old_shared, websw)
+                os.remove(old_shared)  # 已被uid隔离取代, 根级不再保留
+        except OSError:
+            pass
+    srcs = []
+    legacy = os.path.join(ROCOROOT, "config")
+    if os.path.isdir(legacy):
+        srcs.append(legacy)
+    b = os.path.join(_Z, "cfg")
+    if os.path.isdir(b):
+        srcs.append(b)
+    for src in srcs:
+        try:
+            for fn in os.listdir(src):
+                if fn.endswith(".txt"):
+                    dst = os.path.join(CFGDIR, fn)
+                    if not os.path.isfile(dst):
+                        try:
+                            shutil.copyfile(os.path.join(src, fn), dst)
+                        except OSError:
+                            pass
+        except OSError:
+            pass
+
+
+def watch_pending_uid():
+    # 轮询 pending_uid.txt (loader登录后写): 建目录+迁移旧配置(首见, 源=example模板冻结版,
+    # 缺失时回落共享config) +记uid_name.txt + _apply_active_root: 全部数据常量切到该uid
+    # → 网页数据源跟随最新登录 (v2多开)
+    while True:
+        try:
+            with open(os.path.join(ROCOROOT, "pending_uid.txt"), "r", encoding="utf-8", errors="replace") as f:
+                uid, _, nm = f.read().strip().partition("\t")
+            uid = uid.strip()
+            if uid:
+                ucfg = os.path.join(ROCOROOT, uid, "config")
+                os.makedirs(ucfg, exist_ok=True)
+                if not os.path.isfile(os.path.join(ucfg, ".migrated")):
+                    tmpl = os.path.join(FALLBACK_ROOT, "config")
+                    for fn2 in os.listdir(tmpl):
+                        if fn2.endswith(".txt"):
+                            dst = os.path.join(ucfg, fn2)
+                            if not os.path.isfile(dst):
+                                shutil.copyfile(os.path.join(tmpl, fn2), dst)
+                    open(os.path.join(ucfg, ".migrated"), "w").close()
+                unm = os.path.join(ROCOROOT, "uid_name.txt")
+                lines = []
+                if os.path.isfile(unm):
+                    with open(unm, "r", encoding="utf-8", errors="replace") as f:
+                        lines = [l for l in f.read().splitlines() if l and not l.startswith(uid + "\t")]
+                lines.append(uid + "\t" + (nm or uid))
+                with open(unm, "w", encoding="utf-8", newline="\n") as f:
+                    f.write("\n".join(lines) + "\n")
+                _apply_active_root(uid)
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+def _any_uid_binding():
+    """[多开v2] 是否存在任意uid专属游戏绑定(rocomods/<uid>/gamedir.txt) — bound判定纳入"""
+    try:
+        for d in os.listdir(ROCOROOT):
+            if os.path.isdir(os.path.join(ROCOROOT, d)) \
+                    and os.path.isfile(os.path.join(ROCOROOT, d, "gamedir.txt")):
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def read_mods(uid=None):
+    # 清单=RocoModsManager/mods.json(28项); installed=清单文件在【该uid绑定的全部】游戏mods目录
+    # ([多开v2] uid可单独绑定游戏路径(rocomods/<uid>/gamedir.txt), 未绑定回落全局绑定)
+    # bound=全局或任一uid绑定存在即可 (12-31修复: 绑定浮层曾写入uid专属文件而全局bound恒空
+    # → 每次启动都强制重绑)
     try:
         with open(F_MODSJSON, encoding="utf-8") as f:
             cat = json.load(f)["mods"]
     except (OSError, ValueError, KeyError) as e:
-        return {"mods": [], "err": str(e), "gamedir": game_dir()}
-    gm = game_mods_dir()
+        return {"mods": [], "err": str(e), "gamedir": game_dir_for(uid),
+                "gamedirs": game_dirs_for(uid), "bound": bool(game_dirs()) or _any_uid_binding()}
+    gds = game_dirs_for(uid) or [game_dir_for(uid)]
+    mds = [os.path.join(d, "Win64", "NRC", "Content", "Paks", "mods") for d in gds]
     out = []
     for m in cat:
         files = m.get("files") or []
@@ -6008,15 +6637,24 @@ def read_mods():
             "keys": m.get("keys"), "desc": m.get("desc"),
             "files": files,
             "installed": bool(files) and all(
-                os.path.isfile(os.path.join(gm, f)) for f in files),
+                os.path.isfile(os.path.join(md, f)) for md in mds for f in files),
             "store": bool(files) and all(
                 os.path.isfile(os.path.join(PAKS_DIR, f)) for f in files),
         })
-    return {"mods": out, "gamedir": game_dir()}
+    return {"mods": out, "gamedir": game_dir_for(uid),
+            "gamedirs": game_dirs_for(uid), "bound": bool(game_dirs()) or _any_uid_binding()}
 
 
-def mod_toggle(mid, on):
-    # 11-10铁律: 只动该mod清单里显式列出的文件, 不碰其它
+def game_dir_for(uid=None):
+    ds = game_dirs_for(uid)
+    if ds and os.path.isdir(ds[0]):
+        return ds[0]
+    return game_dir()
+
+
+def mod_toggle(mid, on, uid=None):
+    # 11-10铁律: 只动该mod清单里显式列出的文件, 不碰其它.
+    # [多开v2] 对该uid绑定的全部游戏目录逐一执行(未单独绑定=全局绑定); 任一失败=报错但其余照常
     try:
         with open(F_MODSJSON, encoding="utf-8") as f:
             cat = json.load(f)["mods"]
@@ -6028,51 +6666,59 @@ def mod_toggle(mid, on):
     files = ent.get("files") or []
     if not files:
         return "该mod无pak清单", ""
-    gm = game_mods_dir()
-    # WeGame完整性校验会整目录删mods/, 开mod时自建而不是报错(12轮教训)
-    try:
-        os.makedirs(gm, exist_ok=True)
-    except OSError as e:
-        return "游戏目录不可写 %s: %s" % (gm, getattr(e, "strerror", None) or e), ""
     done = []
     excl = []
-    if on and ent.get("group"):
-        # 同组互斥: 开一个=自动卸同组其它mod的pak(如 全裸mod vs 鞋子模型换空)
-        for o in cat:
-            if o.get("id") != mid and o.get("group") == ent["group"]:
-                for fn in o.get("files") or []:
-                    dst = os.path.join(gm, fn)
+    errs = []
+    for gdp in (game_dirs_for(uid) or [game_dir_for(uid)]):
+        gm = os.path.join(gdp, "Win64", "NRC", "Content", "Paks", "mods")
+        # WeGame完整性校验会整目录删mods/, 开mod时自建而不是报错(12轮教训)
+        try:
+            os.makedirs(gm, exist_ok=True)
+        except OSError as e:
+            errs.append("%s: 不可写 %s" % (os.path.basename(gdp), getattr(e, "strerror", None) or e))
+            continue
+        if on and ent.get("group"):
+            # 同组互斥: 开一个=自动卸同组其它mod的pak(如 全裸mod vs 鞋子模型换空)
+            for o in cat:
+                if o.get("id") != mid and o.get("group") == ent["group"]:
+                    for fn in o.get("files") or []:
+                        dst = os.path.join(gm, fn)
+                        if os.path.isfile(dst):
+                            try:
+                                os.remove(dst)
+                                excl.append(fn)
+                            except OSError:
+                                pass
+        if on:  # 旧名残留清理(清单retiredFiles, 管理器同款)
+            for fn in ent.get("retiredFiles") or []:
+                try:
+                    old = os.path.join(gm, fn)
+                    if os.path.isfile(old):
+                        os.remove(old)
+                except OSError:
+                    pass
+        for fn in files:
+            dst = os.path.join(gm, fn)
+            if on:
+                src = os.path.join(PAKS_DIR, fn)
+                if not os.path.isfile(src):
+                    errs.append("paks库缺文件: %s" % fn)
+                    break
+                try:
+                    shutil.copyfile(src, dst)
+                except OSError as e:
+                    errs.append("%s: 安装失败 %s: %s" % (os.path.basename(gdp), fn,
+                                                        getattr(e, "strerror", None) or e))
+            else:
+                try:
                     if os.path.isfile(dst):
-                        try:
-                            os.remove(dst)
-                            excl.append(fn)
-                        except OSError:
-                            pass
-    if on:  # 旧名残留清理(清单retiredFiles, 管理器同款)
-        for fn in ent.get("retiredFiles") or []:
-            try:
-                old = os.path.join(gm, fn)
-                if os.path.isfile(old):
-                    os.remove(old)
-            except OSError:
-                pass
-    for fn in files:
-        dst = os.path.join(gm, fn)
-        if on:
-            src = os.path.join(PAKS_DIR, fn)
-            if not os.path.isfile(src):
-                return "paks库缺文件: %s" % fn, ""
-            try:
-                shutil.copyfile(src, dst)
-            except OSError as e:
-                return "安装失败 %s: %s" % (fn, getattr(e, "strerror", None) or e), ""
-        else:
-            try:
-                if os.path.isfile(dst):
-                    os.remove(dst)
-            except OSError as e:
-                return "卸载失败 %s: %s" % (fn, getattr(e, "strerror", None) or e), ""
-        done.append(fn)
+                        os.remove(dst)
+                except OSError as e:
+                    errs.append("%s: 卸载失败 %s: %s" % (os.path.basename(gdp), fn,
+                                                        getattr(e, "strerror", None) or e))
+            done.append(fn)
+    if errs:
+        return "; ".join(errs), ""
     if excl:
         done.append("(同组互斥已卸载: %s)" % ",".join(excl))
     return "", ",".join(done)
@@ -6260,6 +6906,7 @@ def data_payload(light):
     live = read_live()
     pend = reset_pending()
     payload = {
+        "cur": read_curuid(),
         "cell": 2000,
         "radius": live["radius"] if live["radius"] > 0 else read_radius(),
         "aimrange": aim_range_cm(),
@@ -6359,15 +7006,22 @@ class H(BaseHTTPRequestHandler):
         if p == "/" or p == "/index.html":
             self._send(200, HTML.encode("utf-8"))
         elif p == "/map.jpg":
+            vuid = _view_uid(self.path)  # [多开v2] 底图随所选账号(uid树可放自备map.jpg)
+            if vuid:
+                _push_root(vuid)
             try:
-                with open(MAP, "rb") as f:  # DATA目录优先(用户自备底图), 内嵌底图兜底
-                    self._send(200, f.read(), "image/jpeg")
-            except OSError:
                 try:
-                    with open(EMBED_MAP, "rb") as f:
+                    with open(MAP, "rb") as f:  # DATA目录优先(用户自备底图), 内嵌底图兜底
                         self._send(200, f.read(), "image/jpeg")
                 except OSError:
-                    self._send(404, b"map.jpg missing", "text/plain")
+                    try:
+                        with open(EMBED_MAP, "rb") as f:
+                            self._send(200, f.read(), "image/jpeg")
+                    except OSError:
+                        self._send(404, b"map.jpg missing", "text/plain")
+            finally:
+                if vuid:
+                    _pop_root()
         elif p == "/ws":
             # WS推送(11-28): 页面主数据通道(10Hz, 内容没变1s心跳), REST /data 降级为断线兜底
             key = self.headers.get("Sec-WebSocket-Key")
@@ -6386,8 +7040,17 @@ class H(BaseHTTPRequestHandler):
             LAST_SEEN = time.time()
             # light=1(11-27优化): 250ms热数据 polls 省掉 cells(探索格子6089条=每包几十KB)
             # 与 reserve(仅抽屉用)/gcol(日级)大字段, 这些由1s的pollSlow全量取.
-            light = "light=1" in urlparse(self.path).query
-            body = json.dumps(data_payload(light)).encode("utf-8")
+            qu = dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&") if "=" in kv)
+            view_uid = qu.get("uid") or None
+            # [多开v2] uid=网页所选账号 → 整包数据/开关状态按该uid工作树读取(临时切根)
+            if view_uid:
+                _push_root(view_uid)
+            try:
+                light = "light=1" in urlparse(self.path).query
+                body = json.dumps(data_payload(light)).encode("utf-8")
+            finally:
+                if view_uid:
+                    _pop_root()
             self._send(200, body, "application/json")
         elif p == "/avatar.jpg":
             try:
@@ -6402,7 +7065,14 @@ class H(BaseHTTPRequestHandler):
             except OSError:
                 self._send(404, b"no icon", "text/plain")
         elif p == "/stats":
-            self._json(read_stats())
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
+            try:
+                self._json(read_stats())
+            finally:
+                if vuid:
+                    _pop_root()
         elif p == "/pet.png":
             q = urlparse(self.path).query
             kv = dict(x.split("=", 1) for x in q.split("&") if "=" in x)
@@ -6443,13 +7113,27 @@ class H(BaseHTTPRequestHandler):
             except OSError:
                 self._send(404, b"no owls", "text/plain")
         elif p == "/owl/live":  # 庇护所现状(OwlTeleport.lua → live.json)
-            self._json(read_owl_live())
-        elif p == "/owl/tpresult":  # 传送回执(OwlTeleport.lua → tp_result.json)
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
             try:
-                with open(F_OWLTR, "r", encoding="utf-8") as f:
-                    self._json(json.load(f))
-            except (OSError, ValueError):
-                self._json({})
+                self._json(read_owl_live())
+            finally:
+                if vuid:
+                    _pop_root()
+        elif p == "/owl/tpresult":  # 传送回执(OwlTeleport.lua → tp_result.json)
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
+            try:
+                try:
+                    with open(F_OWLTR, "r", encoding="utf-8") as f:
+                        self._json(json.load(f))
+                except (OSError, ValueError):
+                    self._json({})
+            finally:
+                if vuid:
+                    _pop_root()
         elif p == "/gmap.json":  # model_conf→icon/类型 + icon名(构建期gather_map.json)
             try:
                 with open(GATHER_JSON, "rb") as f:
@@ -6463,7 +7147,8 @@ class H(BaseHTTPRequestHandler):
             except OSError:
                 self._send(404, b"no audio", "text/plain")
         elif p == "/cfg":
-            self._json(read_cfg_all())
+            qu = dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&") if "=" in kv)
+            self._json(read_cfg_all(qu.get("uid") or None))
         elif p == "/evo":  # 名字→整条进化链(自瞄筛选页点周围精灵用)
             q = dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&")
                      if "=" in kv)
@@ -6491,13 +7176,27 @@ class H(BaseHTTPRequestHandler):
             else:
                 self._json({"ok": 0, "root": root})
         elif p == "/bag":  # 精灵背包: Lua快照+上次放生结果(管理页「我的精灵背包」)
-            self._json(read_bag())
-        elif p == "/bag/auto":  # 容量自动放生规则(网页写, Lua每10s读并执行)
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
             try:
-                with open(F_BAGAUTO, "r", encoding="utf-8") as f:
-                    self._json(json.load(f))
-            except (OSError, ValueError):
-                self._json({"rules": []})
+                self._json(read_bag())
+            finally:
+                if vuid:
+                    _pop_root()
+        elif p == "/bag/auto":  # 容量自动放生规则(网页写, Lua每10s读并执行)
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
+            try:
+                try:
+                    with open(F_BAGAUTO, "r", encoding="utf-8") as f:
+                        self._json(json.load(f))
+                except (OSError, ValueError):
+                    self._json({"rules": []})
+            finally:
+                if vuid:
+                    _pop_root()
         elif p == "/xg":  # 立绘webp(Desktop/rocomods/xgart, 用户自备)
             q = dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&")
                      if "=" in kv)
@@ -6509,18 +7208,34 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(XGART, stem + ".webp"), "rb") as f:
                 self._send(200, f.read(), "image/webp")
         elif p == "/hunt":
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
             try:
-                off = int(dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&")
-                               if "=" in kv).get("off", "0"))
-            except ValueError:
-                off = 0
-            app, new_off = read_hunt(max(0, off))
-            self._json({"off": new_off, "app": app})
+                try:
+                    off = int(dict(kv.split("=", 1) for kv in urlparse(self.path).query.split("&")
+                                   if "=" in kv).get("off", "0"))
+                except ValueError:
+                    off = 0
+                app, new_off = read_hunt(max(0, off))
+                self._json({"off": new_off, "app": app})
+            finally:
+                if vuid:
+                    _pop_root()
+        elif p == "/curuid":
+            self._json(read_curuid())
         elif p == "/mods":
-            self._json(read_mods())
+            self._json(read_mods(_view_uid(self.path)))
         elif p == "/preset":
-            ids = read_preset()
-            self._json({"has": bool(ids), "ids": ids, "cfg": preset_cfg_count()})
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
+            try:
+                ids = read_preset()
+                self._json({"has": bool(ids), "ids": ids, "cfg": preset_cfg_count()})
+            finally:
+                if vuid:
+                    _pop_root()
         elif p == "/profiles":
             self._json({"profiles": profile_list()})
         else:
@@ -6537,14 +7252,21 @@ class H(BaseHTTPRequestHandler):
                     or not isinstance(d.get("set"), dict):
                 self._json({"err": "bad request"}, 400)
                 return
-            err = save_schema_cfg(d["file"], {str(k): str(v) for k, v in d["set"].items()})
+            err = save_schema_cfg(d["file"], {str(k): str(v) for k, v in d["set"].items()}, d.get("uid"))
             self._json({"err": err}, 400 if err else 200)
         elif p == "/huntclr":  # 清空狩猎统计(截断hunt.jsonl; 网页端同时重置本地状态)
+            vuid = _view_uid(self.path)
+            if vuid:
+                _push_root(vuid)
             try:
-                with open(HUNT_PATH, "w", encoding="utf-8"):
+                try:
+                    with open(HUNT_PATH, "w", encoding="utf-8"):
+                        pass
+                except OSError:
                     pass
-            except OSError:
-                pass
+            finally:
+                if vuid:
+                    _pop_root()
             self._send(200, b"ok", "text/plain")
         elif p == "/owl/tp":  # 眠枭庇护所快捷传送: 写tp_cmd.json(cid+兜底entry), OwlTeleport.lua单消费
             d = self._body() or {}
@@ -6558,8 +7280,11 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 pass
             self._send(200, b"ok", "text/plain")
-        elif p == "/cfg/web":  # 网页开关组: 写WebSwitches.txt, 各mod Lua ~1秒读并施加
+        elif p == "/cfg/web":  # 网页开关组: 写WebSwitches.txt(按uid隔离), 各mod Lua ~1秒读并施加
             d = self._body() or {}
+            view_uid = d.get("uid") or None  # [多开v2] 写所选账号的开关(缺省=活跃客户端)
+            if view_uid:
+                _push_root(view_uid)
             try:  # 11-27: 全部POST落config/webpost.log(排障"点了开关没生效"用)
                 with open(os.path.join(CFGDIR, "webpost.log"), "a", encoding="utf-8") as _f:
                     _f.write("%s web %s\n" % (time.strftime("%H:%M:%S"), json.dumps(d, ensure_ascii=False)))
@@ -6576,16 +7301,24 @@ class H(BaseHTTPRequestHandler):
                     upd["give_gid"] = str(int(d["give_gid"]))
                     upd["give_run"] = int(time.time())
                 except (TypeError, ValueError):
+                    if view_uid:
+                        _pop_root()
                     self._json({"err": "bad gid"}, 400)
                     return
             if not upd:
+                if view_uid:
+                    _pop_root()
                 self._json({"err": "bad request"}, 400)
                 return
             try:
                 write_web_switch(upd)
             except OSError as e:
                 self._json({"err": str(e)}, 500)
+                if view_uid:
+                    _pop_root()
                 return
+            if view_uid:
+                _pop_root()
             self._json({"err": ""})
         elif p == "/cfg/fps":  # bgfps=后台帧数设定 / bgw=网页焦点(1=网页聚焦=游戏当后台)
             # FPSMonitor读bgfps/bgw施加t.MaxFPS+t.IdleWhenNotForeground
@@ -6625,7 +7358,14 @@ class H(BaseHTTPRequestHandler):
             if not isinstance(d, dict) or "rest" not in d:
                 self._json({"err": "bad request"}, 400)
                 return
-            err = save_aim_cfg(d)
+            vuid = d.get("uid") or None
+            if vuid:
+                _push_root(vuid)
+            try:
+                err = save_aim_cfg(d)
+            finally:
+                if vuid:
+                    _pop_root()
             self._json({"err": err}, 400 if err else 200)
         elif p == "/bag/release":  # 手动放生: 核验→release_cmd.json(Lua单消费执行)
             d = self._body()
@@ -6637,6 +7377,9 @@ class H(BaseHTTPRequestHandler):
             self._json({"err": err}, 400 if err else 200)
         elif p == "/bag/auto":
             d = self._body() or {}
+            vuid = d.get("uid") or None  # [多开v2] 规则文件按uid隔离
+            if vuid:
+                _push_root(vuid)
             rs = d.get("rules")
             out = []
             if isinstance(rs, list):
@@ -6676,6 +7419,8 @@ class H(BaseHTTPRequestHandler):
                         entry["hi"] = hi
                         out.append(entry)
             if isinstance(rs, list) and rs and not out:
+                if vuid:
+                    _pop_root()
                 self._json({"err": "规则无效(盒子1-300, 到≥从, 容量1≤低≤高≤100, 最多30条)"}, 400)
                 return
             en = False
@@ -6691,11 +7436,18 @@ class H(BaseHTTPRequestHandler):
                     json.dump({"en": en, "rules": out}, f, ensure_ascii=False)
             except OSError as e:
                 self._json({"err": str(e)}, 400)
+                if vuid:
+                    _pop_root()
                 return
+            if vuid:
+                _pop_root()
             self._json({"rules": out})
         elif p == "/bag/autoen":  # 容量自动放生总开关(dock栏预留状态右边⚡; Lua每10s读)
             d = self._body() or {}
             en = bool(d.get("en"))
+            vuid = d.get("uid") or None  # [多开v2] 按uid隔离
+            if vuid:
+                _push_root(vuid)
             try:
                 with open(F_BAGAUTO, "r", encoding="utf-8") as f:
                     cur = json.load(f)
@@ -6709,7 +7461,11 @@ class H(BaseHTTPRequestHandler):
                     json.dump(cur, f, ensure_ascii=False)
             except OSError as e:
                 self._json({"err": str(e)}, 400)
+                if vuid:
+                    _pop_root()
                 return
+            if vuid:
+                _pop_root()
             self._json({"en": en})
         elif p == "/mods":
             d = self._body()
@@ -6717,40 +7473,76 @@ class H(BaseHTTPRequestHandler):
                     or not isinstance(d.get("on"), bool):
                 self._json({"err": "bad request"}, 400)
                 return
-            err, ok = mod_toggle(str(d["id"]), bool(d["on"]))
+            err, ok = mod_toggle(str(d["id"]), bool(d["on"]), d.get("uid"))
             self._json({"err": err, "ok": ok}, 400 if err else 200)
+        elif p == "/pickdir":  # [多开v2] 弹原生文件夹选择框, 返回绝对路径(用户取消=空)
+            self._json({"path": pick_folder() or ""})
         elif p == "/gamedir":
-            d = self._body()
-            gp = str((d or {}).get("path") or "").strip().strip('"')
-            if not gp or not os.path.isdir(gp):
-                self._json({"err": "目录不存在: " + (gp or "(空)")}, 400)
-            elif not os.path.isdir(os.path.join(gp, "Win64", "NRC", "Content", "Paks")):
-                self._json({"err": "不是游戏根目录(缺 Win64\\NRC\\Content\\Paks)"}, 400)
+            # op=add 追加一个游戏目录(多开多份游戏根)/ del 删除 / set 单路径替换(兼容旧客户端)
+            # [多开v2] 带uid=绑定到该账号(rocomods/<uid>/gamedir.txt); 该uid未绑定时读改全局绑定
+            d = self._body() or {}
+            op = d.get("op") or "set"
+            gp = str(d.get("path") or "").strip().strip('"')
+            vuid = d.get("uid") or None
+            gfile = os.path.join(ROCOROOT, vuid, "gamedir.txt") if vuid else F_GAMEDIR
+            if vuid and not os.path.isfile(gfile) and op != "set":
+                # 该uid无专属绑定时, 首次操作以全局绑定为底稿(继承后再改)
+                cur = list(game_dirs())
             else:
+                cur = game_dirs_for(vuid)
+            if op == "del":
+                cur = [x for x in cur if x != gp]
                 try:
-                    os.makedirs(os.path.dirname(F_GAMEDIR), exist_ok=True)
-                    with open(F_GAMEDIR, "w", encoding="utf-8") as f:
-                        f.write(gp)
-                    self._json({"dir": gp})
+                    _write_gamedirs(cur, gfile)
                 except OSError as e:
                     self._json({"err": str(e)}, 400)
+                    return
+                self._json({"dir": game_dir_for(vuid), "gamedirs": game_dirs_for(vuid),
+                            "bound": bool(game_dirs())})
+            else:
+                if not gp or not os.path.isdir(gp):
+                    self._json({"err": "目录不存在: " + (gp or "(空)")}, 400)
+                elif not os.path.isdir(os.path.join(gp, "Win64", "NRC", "Content", "Paks")):
+                    self._json({"err": "不是游戏根目录(缺 Win64\\NRC\\Content\\Paks)"}, 400)
+                else:
+                    try:
+                        if op == "add":
+                            if gp not in cur:
+                                cur.append(gp)
+                        else:
+                            cur = [gp]
+                        _write_gamedirs(cur, gfile)
+                        self._json({"dir": gp, "gamedirs": game_dirs_for(vuid), "bound": True})
+                    except OSError as e:
+                        self._json({"err": str(e)}, 400)
         elif p == "/preset":
             d = self._body() or {}
             op = d.get("op")
+            vuid = d.get("uid") or None  # [多开v2] 快照按uid工作树隔离
+            if vuid:
+                _push_root(vuid)
             if op == "save":  # 服务器侧快照当前installed组合+config/*.txt(客户端不传, 单一事实源)
-                ids = [m["id"] for m in read_mods().get("mods", []) if m.get("installed")]
-                if not ids:
-                    self._json({"err": "当前未安装任何mod"}, 400)
-                    return
                 try:
-                    with open(F_PRESET, "w", encoding="utf-8") as f:
-                        json.dump(ids, f)
-                except OSError as e:
-                    self._json({"err": str(e)}, 400)
-                    return
-                self._json({"n": len(ids), "cfg": preset_cfg_save()})
+                    ids = [m["id"] for m in read_mods(vuid).get("mods", []) if m.get("installed")]
+                    if not ids:
+                        self._json({"err": "当前未安装任何mod"}, 400)
+                        return
+                    try:
+                        with open(F_PRESET, "w", encoding="utf-8") as f:
+                            json.dump(ids, f)
+                    except OSError as e:
+                        self._json({"err": str(e)}, 400)
+                        return
+                    self._json({"n": len(ids), "cfg": preset_cfg_save()})
+                finally:
+                    if vuid:
+                        _pop_root()
             elif op == "apply":
-                err, changed, errs, ncfg = preset_apply()
+                try:
+                    err, changed, errs, ncfg = preset_apply()
+                finally:
+                    if vuid:
+                        _pop_root()
                 self._json({"err": err, "changed": changed, "errs": errs, "cfg": ncfg},
                            400 if err else 200)
             else:
@@ -6781,7 +7573,9 @@ class H(BaseHTTPRequestHandler):
             else:
                 self._json({"err": "bad request"}, 400)
         elif p == "/openmods":
-            gm = game_mods_dir()
+            d = self._body() or {}
+            vuid = d.get("uid") or None  # [多开v2] 打开所选账号的mods目录
+            gm = os.path.join(game_dir_for(vuid), "Win64", "NRC", "Content", "Paks", "mods")
             try:
                 if not os.path.isdir(gm):
                     self._json({"err": "目录不存在: " + gm})
@@ -6793,26 +7587,33 @@ class H(BaseHTTPRequestHandler):
         elif p == "/clean":
             d = self._body() or {}
             scope = d.get("scope")
+            vuid = d.get("uid") or None  # [多开v2] 清理所选账号的工作树日志
+            if vuid:
+                _push_root(vuid)
             if scope == "mod":
                 # mod日志之外同时重置: 狩猎统计(hunt.jsonl=形态计数) + 精灵背包
                 # (快照/放生指令/结果/审计; 快照删后游戏在跑则Lua 10s内重写=干净新数据)
-                n, total, fails = clean_trees([LOGS])
                 try:
-                    with open(HUNT_PATH, "w", encoding="utf-8"):
-                        pass
-                except OSError as e:
-                    fails.append("hunt.jsonl: %s" % (getattr(e, "strerror", None) or e))
-                for fp in (F_BAGSNAP, F_BAGCMD, F_BAGRES,
-                           os.path.join(PETBAG_DIR, "release_log.txt")):
-                    if not os.path.isfile(fp):
-                        continue
+                    n, total, fails = clean_trees([LOGS])
                     try:
-                        total += os.path.getsize(fp)
-                        os.remove(fp)
-                        n += 1
+                        with open(HUNT_PATH, "w", encoding="utf-8"):
+                            pass
                     except OSError as e:
-                        fails.append("%s: %s" % (os.path.basename(fp),
-                                                 getattr(e, "strerror", None) or e))
+                        fails.append("hunt.jsonl: %s" % (getattr(e, "strerror", None) or e))
+                    for fp in (F_BAGSNAP, F_BAGCMD, F_BAGRES,
+                               os.path.join(PETBAG_DIR, "release_log.txt")):
+                        if not os.path.isfile(fp):
+                            continue
+                        try:
+                            total += os.path.getsize(fp)
+                            os.remove(fp)
+                            n += 1
+                        except OSError as e:
+                            fails.append("%s: %s" % (os.path.basename(fp),
+                                                     getattr(e, "strerror", None) or e))
+                finally:
+                    if vuid:
+                        _pop_root()
                 self._json({"n": n, "mb": round(total / 1048576, 2),
                             "fails": fails[:8]})
                 return
@@ -6837,12 +7638,17 @@ class H(BaseHTTPRequestHandler):
             n, total, fails = clean_trees(paths)
             self._json({"n": n, "mb": round(total / 1048576, 2), "fails": fails[:8]})
         elif p == "/opendir":
+            d = self._body() or {}
+            vuid = d.get("uid") or None  # [多开v2] 打开所选账号的config目录
             ok = False
             try:
+                _push_root(vuid)
                 os.startfile(CFGDIR)
                 ok = True
             except OSError:
                 pass
+            finally:
+                _pop_root()
             self._json({"ok": ok})
         else:
             self._send(404, b"not found", "text/plain")
@@ -6900,29 +7706,12 @@ def _kill_port_holders(port):
 
 
 def main():
-    os.makedirs(DATA, exist_ok=True)
-    os.makedirs(LOGS, exist_ok=True)
+    # [多开v2] 登录前兜底=example (12-31用户指令: 根级不再有散目录, exe反正启动释放).
+    # 播种顺序: 旧根config(如有,保真实调) → exe内嵌cfg快照, 缺哪个补哪个
     os.makedirs(CFGDIR, exist_ok=True)
-    os.makedirs(PETBAG_DIR, exist_ok=True)  # Lua无mkdir, petbag目录由exe建(Lua才能写快照)
-    # 11-28: OwlTeleport 的快照目录同样必须由exe建(Lua无mkdir, 否则io.open静默失败)
-    os.makedirs(os.path.dirname(F_OWLLIVE), exist_ok=True)
-    # 容量自动放生每次exe启动默认关(11-25用户指定): en不精确等于false一律改写false, 规则保留
-    try:
-        if os.path.isfile(F_BAGAUTO):
-            with open(F_BAGAUTO, "r", encoding="utf-8") as f:
-                ar = json.load(f)
-            if not isinstance(ar, dict):
-                ar = {"en": False, "rules": []}
-            if not isinstance(ar.get("rules"), list):
-                ar["rules"] = []
-        else:
-            ar = {"en": False, "rules": []}
-        if ar.get("en") is not False:
-            ar["en"] = False
-            with open(F_BAGAUTO, "w", encoding="utf-8") as f:
-                json.dump(ar, f, ensure_ascii=False)
-    except (OSError, ValueError):
-        pass
+    os.makedirs(LOGS, exist_ok=True)
+    _seed_fallback_config()
+    _reset_bagauto_all()  # 容量自动放生每次exe启动默认关(11-25用户指定; 兜底树+全部uid树各一次)
     # 默认释放配置文件: exe内嵌rocomods/config打包时快照(cfg/), 缺哪个补哪个, 不覆盖已有
     bundled_cfg = os.path.join(_Z, "cfg")
     if os.path.isdir(bundled_cfg):
@@ -6958,29 +7747,7 @@ def main():
                         shutil.copyfile(os.path.join(bundled_cfg, fn), dst)
         except OSError:
             pass
-    # 常用一键设置快照同样内嵌(pset/preset.json + pset/preset_cfg/*.txt), 缺哪个补哪个
-    bundled_pset = os.path.join(_Z, "pset")
-    if os.path.isdir(bundled_pset):
-        bpj = os.path.join(bundled_pset, "preset.json")
-        if os.path.isfile(bpj) and not os.path.isfile(F_PRESET):
-            try:
-                shutil.copyfile(bpj, F_PRESET)
-            except OSError:
-                pass
-        bpc = os.path.join(bundled_pset, "preset_cfg")
-        if os.path.isdir(bpc):
-            os.makedirs(PSET_CFG, exist_ok=True)
-            for fn in os.listdir(bpc):
-                dst = os.path.join(PSET_CFG, fn)
-                if not os.path.isfile(dst):
-                    try:
-                        shutil.copyfile(os.path.join(bpc, fn), dst)
-                    except OSError:
-                        pass
-    cfg = os.path.join(DATA, "config.txt")
-    if not os.path.exists(cfg):
-        with open(cfg, "w", encoding="utf-8") as f:
-            f.write("# 探索地图配置\r\n# radius= 仅作游戏内探针首值参考; 点亮半径由游戏内环形trace随动实测并写入live.txt\r\nradius=3000\r\n")
+    # [多开v2] pset快照/config.txt默认已移入 _apply_active_root (每uid树首切补齐, 根级不再生成)
     url = f"http://127.0.0.1:{PORT}"
     # 启动先清场: Windows SO_REUSEADDR语义下直接双绑也能抢到流量, 但旧进程会留成僵尸
     # (11-21实测残留6实例); 杀掉LISTENING持有者再绑, 单一实例干净接管
@@ -7037,6 +7804,9 @@ def main():
 
     threading.Thread(target=watchdog, daemon=True).start()
     start_fg_watch()  # v4: 前台窗口进程名检测, 写fg=供mod权威判前后台(11-27优化)
+    # [多开v2] pending uid 轮询: 建uid目录树+迁移+记名字+ACTIVE_ROOT切换 (v1曾误挂在
+    # trigger_reset 里只在点"重置探索进度"后才启动 → 移到服务启动即开)
+    threading.Thread(target=watch_pending_uid, daemon=True, name="uid-root").start()
     _p(f"探索地图: {url}  数据: {DATA}")
     if os.environ.get("ROCO_NO_BROWSER") != "1":
         open_url(url)
