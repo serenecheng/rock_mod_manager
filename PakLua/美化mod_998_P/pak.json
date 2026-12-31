@@ -1,0 +1,11 @@
+{
+  "pak": "美化mod_998_P.pak",
+  "mod_id": "watermark",
+  "main": {
+    "file": "UMG_Login_AccountInfo_C.lua",
+    "inner": "NRC/Content/ScriptC/NewRoco/Modules/System/UpdateUIModule/UMG_Login_AccountInfo_C.luac"
+  },
+  "extra": [],
+  "init_extra": false,
+  "_note": "S6 重建版: 按运行时转录逐方法重建, UID/水印中性化; 不覆写 GlobalConfig(S6 新增字段勿遮蔽)。老 S5 版曾同时覆写 GlobalConfig.luac(bShowTopMark/bDisableAccountInfoTopMark), 该机制在 S6 由本模块内部强制 Collapsed 取代。"
+}
