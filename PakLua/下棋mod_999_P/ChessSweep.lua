@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/下棋mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 function M.init(api)
@@ -6,15 +5,9 @@ function M.init(api)
   local EXT = api.ext
   local CFG = {
     balls = "",
-    dice_pick = "101,102,103",
-    dice_clear = "104",
-    auto_dice = 1,
     pace = "normal",
     engage_to = 90,
     battle_to = 240,
-    dice_wu = 0,
-    dice_qi = 0,
-    dice_order = "wu",
     nature_hit = "",
     nature_act = "stop",
     nature_skip_n = 1,
@@ -23,27 +16,30 @@ function M.init(api)
     act_qs = "catch",
     act_wr = "catch",
     act_ys = "catch",
-    dice_gate_grace = 12,
+    act_normal = "kill",
+    sweep_kinds = "酸涩,奇妙,美好",
     engage_delay = 0.6,
-    mutate_delay = 0.5,
     catch_delay = 1.2
   }
-  local CFG_PATH = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log"):gsub("/log$", "") .. "/config/ChessSweep.txt"
-  local DICE_LOG = (_G.ROCO_LOG_DIR or "C:/Users/WindH/Desktop/rocomods/log") .. "/dice_sweep.log"
-  
-  local function dlog(msg)
-    pcall(function()
-      local f = io.open(DICE_LOG, "a")
-      if f then
-        f:write(os.date("%m-%d %H:%M:%S ") .. msg .. "\n")
-        f:close()
-      end
-    end)
+  local function CFG_PATH()
+    return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/ChessSweep.txt"
   end
-  
-  dlog("==== CS\228\188\154\232\175\157\229\188\128\229\167\139 ====")
   local RESERVE = {}
   
+  local function gen_norm(s)
+    s = tostring(s or "")
+    s = (s:gsub("^%s+", "")):gsub("%s+$", "")
+    s = s:lower()
+    local c = s:sub(1, 1)
+    if c == "m" or s:find("公", 1, true) or s:find("雄", 1, true) or s:find("男", 1, true) then
+      return "m"
+    end
+    if c == "f" or s:find("母", 1, true) or s:find("雌", 1, true) or s:find("女", 1, true) then
+      return "f"
+    end
+    return ""
+  end
+
   local function reserve_parse()
     RESERVE = {}
     for grp in tostring(CFG.reserve):gmatch("[^;]+") do
@@ -88,6 +84,7 @@ function M.init(api)
           vc = parts[5] or "",
           tp = parts[6] or "",
           or_ws = orw == "or" or orw == "1",
+          gen = gen_norm(parts[8]),
           used = 0,
           kept_norm = {},
           kept_shiny = {}
@@ -99,7 +96,7 @@ function M.init(api)
   local cfg_sig
   
   local function cfg_load()
-    local okf, f = pcall(io.open, CFG_PATH, "r")
+    local okf, f = pcall(io.open, CFG_PATH(), "r")
     if not okf or not f then
       return
     end
@@ -131,11 +128,14 @@ function M.init(api)
     for _ in ipairs(RESERVE) do
       nr = nr + 1
     end
-    beacon(string.format("CS cfg: balls=%s pick=%s clear=%s auto_dice=%s pace=%s wu=%s qi=%s order=%s nature_hit=%s act=%s skip_n=%s gate_grace=%s | reserve: on=%s rules=%d | act: qs=%s wr=%s ys=%s | delays: engage=%.2f mutate=%.2f catch=%.2f", "" ~= CFG.balls and CFG.balls or "auto", CFG.dice_pick, CFG.dice_clear, tostring(CFG.auto_dice), CFG.pace, tostring(CFG.dice_wu), tostring(CFG.dice_qi), tostring(CFG.dice_order), tostring("" ~= CFG.nature_hit and CFG.nature_hit or "off"), tostring(CFG.nature_act), tostring(CFG.nature_skip_n), tostring(CFG.dice_gate_grace), tostring(CFG.reserve_on), nr, tostring(CFG.act_qs), tostring(CFG.act_wr), tostring(CFG.act_ys), tostring(CFG.engage_delay), tostring(CFG.mutate_delay), tostring(CFG.catch_delay)))
+    beacon(string.format("CS cfg: balls=%s pace=%s nature_hit=%s act=%s skip_n=%s | reserve: on=%s rules=%d | act: qs=%s wr=%s ys=%s | delays: engage=%.2f catch=%.2f", "" ~= CFG.balls and CFG.balls or "auto", CFG.pace, tostring("" ~= CFG.nature_hit and CFG.nature_hit or "off"), tostring(CFG.nature_act), tostring(CFG.nature_skip_n), tostring(CFG.reserve_on), nr, tostring(CFG.act_qs), tostring(CFG.act_wr), tostring(CFG.act_ys), tostring(CFG.engage_delay), tostring(CFG.catch_delay)))
   end
   
   pcall(cfg_load)
-  local RSV_PATH = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/exploremap/reserve_status.txt"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_BASE (登录前=共享旧树兜底)
+  local function RSV_PATH()
+    return (_G.ROCO_BASE or ((type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE")) or "C:/Users/WindH") .. "/Desktop/rocomods") .. "/exploremap/reserve_status.txt"
+  end
   
   local function rsv_ext(r)
     -- 浮窗一行简略: 声音/体型多选时只显示组名, 单选时显示具体值, 血脉不显示
@@ -168,12 +168,19 @@ function M.init(api)
       local w = table.concat(wt_t, "/")
       body_s = body_s ~= "" and (body_s .. w) or w
     end
+    local fin = ""
     if voice_s ~= "" and body_s ~= "" then
-      return voice_s .. (r.or_ws and "或" or "和") .. body_s
+      fin = voice_s .. (r.or_ws and "或" or "和") .. body_s
     elseif voice_s ~= "" then
-      return voice_s
+      fin = voice_s
+    else
+      fin = body_s
     end
-    return body_s
+    local gen_s = r.gen == "m" and "公" or r.gen == "f" and "母" or ""
+    if gen_s ~= "" then
+      fin = fin ~= "" and (gen_s .. "·" .. fin) or gen_s
+    end
+    return fin
   end
   
   local function rsv_write()
@@ -185,7 +192,7 @@ function M.init(api)
       local hit = (used > 0 or #(r.kept_shiny or {}) > 0) and 1 or 0
       parts[#parts + 1] = string.format("%s|%s|%d|%d|%s", r.name, r.nat, used, hit, rsv_ext(r))
     end
-    local okf, f = pcall(io.open, RSV_PATH, "w")
+    local okf, f = pcall(io.open, RSV_PATH(), "w")
     if okf and f then
       f:write(table.concat(parts, "\n") .. "\n")
       f:close()
@@ -250,15 +257,6 @@ function M.init(api)
     pet_skill_idx = 0,
     last_cast = 0,
     petclick_n = 0,
-    dice = nil,
-    mutated = nil,
-    mut_item = nil,
-    dice_t0 = nil,
-    dice_next = 0,
-    dice_tries = 0,
-    dice_direct_n = 0,
-    dice_giveup_at = nil,
-    dice_gate_t0 = nil,
     nature_skipped = 0,
     reserve_hit_txt = nil,
     reserve_hit_rule = nil,
@@ -355,7 +353,7 @@ function M.init(api)
     end
     ST.state = "PAUSE"
     beacon("CS PAUSE: " .. tostring(reason), true)
-    show_tip("\230\163\139\229\173\144\230\184\133\229\156\186\229\183\178\230\154\130\229\129\156: " .. tostring(reason))
+    show_tip("\229\165\135\233\129\143\230\184\133\229\156\186\229\183\178\230\154\130\229\129\156: " .. tostring(reason))
     pcall(flush)
   end
   
@@ -388,107 +386,61 @@ function M.init(api)
   end
   
   local function is_chess_npc(npc)
+    -- [S6] 奇遇载体=活动道具NPC(如 S6冰淇淋-*), 唯一判据=enabled 的 knock 选项(10009)
     local ok, r = try(function()
-      local tdt = npc.config and npc.config.traverse_data_type
-      local bi = npc.serverData and npc.serverData.npc_bonus_info
-      return tdt == Enum.Traverse_Data_Type.TDT_WIZARDCHESS or bi and bi.chess_emotion_id ~= nil
-    end)
-    return ok and true == r
-  end
-  
-  local function dice_cfg(npc)
-    local ok, r = try(function()
-      local bi = npc.serverData and npc.serverData.npc_bonus_info
-      local di = bi and bi.npc_dice_info
-      return di and di.dice_cfg_id or nil
-    end)
-    return ok and r or nil
-  end
-  
-  local SPECIAL_DICE_ITEMS = {
-    [104201] = true,
-    [104202] = true,
-    [104203] = true
-  }
-  
-  local function special_dice_opt(npc, need_enable)
-    local ok, r = try(function()
-      local opts = npc.InteractionComponent and npc.InteractionComponent._options or {}
+      local ic = npc.InteractionComponent
+      local opts = ic and ic._options or {}
+      local t = _G.Enum and _G.Enum.ActionType or nil
+      local v = t and (t.ACT_KNOCK_BONUS_CATCH or 10009) or 10009
+      local isenc = false
       for _, o in pairs(opts) do
-        local a = o.config and o.config.action
-        if a and a.action_type == 10041 and SPECIAL_DICE_ITEMS[tonumber(a.action_param1)] and (not need_enable or o:IsOptionEnable(true)) then
-          return o
-        end
-      end
-      return nil
-    end)
-    return ok and r or nil
-  end
-  
-  local function in_list(csv, v)
-    for tok in tostring(csv):gmatch("[^,]+") do
-      if tonumber(tok) == v then
-        return true
-      end
-    end
-    return false
-  end
-  
-  local opt_dumped = {}
-  
-  local function dump_options(npc, tag)
-    local _, aid = try(function()
-      return npc.serverData.base.actor_id
-    end)
-    local key = tag .. ":" .. tostring(aid)
-    if opt_dumped[key] then
-      return
-    end
-    opt_dumped[key] = true
-    try(function()
-      local opts = npc.InteractionComponent and npc.InteractionComponent._options or {}
-      for _, o in pairs(opts) do
-        local okt, t = pcall(function()
-          return o:GetDisplayText()
-        end)
         local oka, a = pcall(function()
           return o:GetActionType()
         end)
-        local oke, e = pcall(function()
-          return o:IsOptionEnable(true)
-        end)
-        local _, oid = pcall(function()
-          return o.config.id
-        end)
-        beacon(string.format("CS OPT[%s] id=%s act=%s en=%s text=%s", tag, tostring(oid), tostring(oka and a or "?"), tostring(oke and e or "?"), tostring(okt and t or "?")))
+        if oka and a == v then
+          local oke, e = pcall(function()
+            return o:IsOptionEnable(true)
+          end)
+          if oke and e then
+            isenc = true
+          end
+        end
       end
+      local nm = npc.serverData and npc.serverData.base and npc.serverData.base.name
+      if not isenc and type(nm) == "string" then
+        isenc = nil ~= nm:find("冰淇淋", 1, true)
+      end
+      if not isenc then
+        return false
+      end
+      -- [S7.4] 口味=壳类型 (玩家确认): 莓果=酸涩(污染) 彩虹=奇妙(奇异) 白=美好(异色)
+      -- 扫描期预过滤: 不在清理范围的口味直接不作为目标, 免走冤枉路
+      -- [S7.6] 字节级口味提取 (取最后一个'-'之后的字节; 模式匹配对中文运行时异常, 绕开)
+      local fl = nil
+      if type(nm) == "string" and nm:find("-", 1, true) then
+        local dash = nm:reverse():find("-", 1, true)
+        fl = nm:sub(#nm - dash + 2)
+      end
+      local km = {
+        ["莓果"] = "酸涩",
+        ["彩虹"] = "奇妙",
+        ["白"] = "美好"
+      }
+      -- [S7.5] 封闭式过滤: 口味认不出 或 不在清理范围 = 不目标 (不再放行走冤枉路)
+      local want = fl and km[fl] or nil
+      if not want then
+        return false
+      end
+      local wanted = false
+      for tok in tostring(CFG.sweep_kinds or ""):gmatch("[^,]+") do
+        local t2 = tok:gsub("^%s+", ""):gsub("%s+$", "")
+        if t2 ~= "" and want:find(t2, 1, true) then
+          wanted = true
+        end
+      end
+      return wanted
     end)
-  end
-  
-  local function on_dice_mutate(d, tag)
-    if not d or ST.mutated then
-      return
-    end
-    ST.mutated = true
-    ST.mut_item = tonumber(d.item_conf_id) or nil
-    local mt = tonumber(d.mutation_type) or 0
-    local pi = d.pet_info
-    local bc = pi and pi.battle_common_pet_info
-    local f = ST.flags or {ok = true}
-    f.ok = true
-    f.shiny = 2 == mt or f.shiny
-    f.fantastic = 3 == mt or f.fantastic
-    f.nightmare = 1 == mt or f.nightmare
-    if 0 ~= mt then
-      f.shiny = 2 == mt
-      f.fantastic = 3 == mt
-      f.nightmare = 1 == mt
-    end
-    f.mut_type = mt
-    ST.flags = f
-    local nat = bc and bc.nature
-    beacon(string.format("CS \233\170\176\229\173\144\229\143\152\229\188\130!(%s) item=%s mut_type=%s(%s) nature_id=%s base=%s", tostring(tag), tostring(ST.mut_item), mt, 1 == mt and "\230\177\161\230\159\147" or 2 == mt and "\229\188\130\232\137\178" or 3 == mt and "\229\165\135\229\188\130" or "?", tostring(nat or "?"), tostring(bc and bc.base_conf_id or d.base_conf_id or "?")), true)
-    dlog(string.format("\233\170\176\229\173\144\229\143\152\229\188\130 item=%s mut=%s(%s) \230\128\167\230\160\188id=%s", tostring(ST.mut_item), mt, 1 == mt and "\230\177\161\230\159\147" or 2 == mt and "\229\188\130\232\137\178" or 3 == mt and "\229\165\135\229\188\130" or "?", tostring(nat or "?")))
+    return ok and true == r
   end
   
   local function on_perform_notify(notify)
@@ -499,9 +451,6 @@ function M.init(api)
         return
       end
       for _, pf in ipairs(infos) do
-        if pf.dice_mutate then
-          on_dice_mutate(pf.dice_mutate, "net")
-        end
         if pf.dice_shield_break then
           local d = pf.dice_shield_break
           ST.flags = {
@@ -600,9 +549,12 @@ function M.init(api)
     dsb_hook_done = hook_dsb_player() or dsb_hook_done
   end
   
-  local CMP_LOG = (_G.ROCO_LOG_DIR or (os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/log") .. "/catch_compare.log"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_LOG_DIR (登录前=共享旧树兜底)
+  local function CMP_LOG()
+    return (_G.ROCO_LOG_DIR or (os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/example/log") .. "/catch_compare.log"
+  end
   pcall(function()
-    local f = io.open(CMP_LOG, "rb")
+    local f = io.open(CMP_LOG(),"rb")
     local head = f and f:read(3)
     if f then
       f:close()
@@ -611,12 +563,12 @@ function M.init(api)
       return
     end
     local data = ""
-    local r = io.open(CMP_LOG, "rb")
+    local r = io.open(CMP_LOG(),"rb")
     if r then
       data = r:read("*a") or ""
       r:close()
     end
-    local w = io.open(CMP_LOG, "wb")
+    local w = io.open(CMP_LOG(),"wb")
     if w then
       w:write("\239\187\191", data)
       w:close()
@@ -625,7 +577,7 @@ function M.init(api)
   
   local function cmp_log(line)
     pcall(function()
-      local f = io.open(CMP_LOG, "a")
+      local f = io.open(CMP_LOG(),"a")
       if f then
         f:write(os.date("%Y-%m-%d %H:%M:%S ") .. line, "\n")
         f:close()
@@ -837,7 +789,8 @@ function M.init(api)
           lv = bc.level,
           w = w,
           vc = bc.voice,
-          sz = sz
+          sz = sz,
+          gender = bc.gender
         }
       end)
       if ok and r then
@@ -1412,7 +1365,7 @@ function M.init(api)
     click_dialog_ok()
   end
   
-  local function rule_fit(r, name, nat_txt, w_kg, vc, kind, sz)
+  local function rule_fit(r, name, nat_txt, w_kg, vc, kind, sz, gen)
     if r.tp ~= "" and not r.tp:find(kind or "", 1, true) then
       return false
     end
@@ -1420,6 +1373,9 @@ function M.init(api)
       return false
     end
     if "" ~= r.nat and (not nat_txt or "" == nat_txt or not nat_txt:find(r.nat, 1, true)) then
+      return false
+    end
+    if "" ~= r.gen and (not gen or tonumber(gen) ~= (r.gen == "m" and 1 or 2)) then
       return false
     end
     local has_wt = (r.wge or 0) > 0 or (r.wle or 0) > 0
@@ -1460,9 +1416,9 @@ function M.init(api)
     return true
   end
   
-  local function reserve_take(name, nat_txt, w_kg, vc, kind, sz)
+  local function reserve_take(name, nat_txt, w_kg, vc, kind, sz, gen)
     for _, r in ipairs(RESERVE) do
-      if rule_fit(r, name, nat_txt, w_kg, vc, kind, sz) then
+      if rule_fit(r, name, nat_txt, w_kg, vc, kind, sz, gen) then
         r.used = (r.used or 0) + 1
         return true, r
       end
@@ -1470,9 +1426,9 @@ function M.init(api)
     return false
   end
   
-  local function reserve_shiny_match(name, nat_txt, w_kg, vc, kind, sz)
+  local function reserve_shiny_match(name, nat_txt, w_kg, vc, kind, sz, gen)
     for _, r in ipairs(RESERVE) do
-      if rule_fit(r, name, nat_txt, w_kg, vc, kind, sz) then
+      if rule_fit(r, name, nat_txt, w_kg, vc, kind, sz, gen) then
         if #(r.kept_norm or {}) > 0 then
           return "up", r
         end
@@ -1511,7 +1467,7 @@ function M.init(api)
       local w_kg = (en and en.w or 0) / 1000
       if 1 == CFG.reserve_on then
         if f.shiny then
-          local m, r = reserve_shiny_match(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz)
+          local m, r = reserve_shiny_match(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz, en and en.gender)
           if "up" == m or "keep" == m then
             ST.reserve_hit_txt = string.format("%s·%s 已预留%d", r.name ~= "" and r.name or "任意名", "" ~= r.nat and r.nat or "任意性格", (r.used or 0) + 1)
             ST.reserve_hit_rule = r
@@ -1528,7 +1484,7 @@ function M.init(api)
           if not f.fantastic and not f.nightmare then
             return "KILL"
           end
-          local hit, r = reserve_take(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz)
+          local hit, r = reserve_take(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz, en and en.gender)
           if hit then
             ST.reserve_hit_txt = string.format("%s·%s 已预留%d", r.name ~= "" and r.name or "任意名", "" ~= r.nat and r.nat or "任意性格", r.used)
             ST.act_tag = f.fantastic and "\229\165\135\229\188\130" or "\230\177\161\230\159\147"
@@ -1559,103 +1515,12 @@ function M.init(api)
     return "KILL"
   end
   
-  local DICE_WU, DICE_QI = 104202, 104203
-  
-  local function dice_name(cid)
-    if cid == DICE_WU then
-      return "\230\177\161\230\159\147\233\170\176"
-    elseif cid == DICE_QI then
-      return "\229\165\135\229\188\130\233\170\176"
-    end
-    return tostring(cid)
-  end
-  
-  local function find_item_info(conf_id)
-    local ok, r = try(function()
-      local pm = _G.BattleManager.battlePawnManager
-      local me = pm and pm.TeamatePlayer
-      local infos = me and me.itemInfo or {}
-      for _, v in ipairs(infos) do
-        if tonumber(v.item_conf_id) == conf_id and (tonumber(v.num) or 0) > 0 then
-          return v
-        end
-      end
-      return nil
-    end)
-    return ok and r or nil
-  end
-  
-  local function pick_dice()
-    local want = {}
-    if 1 == CFG.dice_wu then
-      want[#want + 1] = DICE_WU
-    end
-    if 1 == CFG.dice_qi then
-      want[#want + 1] = DICE_QI
-    end
-    if 2 == #want and tostring(CFG.dice_order):sub(1, 1) == "q" then
-      want[1], want[2] = want[2], want[1]
-    end
-    for _, cid in ipairs(want) do
-      local v = find_item_info(cid)
-      if v then
-        return cid, v
-      end
-    end
-    return nil
-  end
-  
-  local function dice_entry_data(v)
-    local okd, d = pcall(function()
-      local C = require("NewRoco.Modules.System.BattleUI.Res.ItemOperation.UMG_BattleItemEntry_C").Data
-      return C(v.item_id, v.item_conf_id, v.gid, v.num, v.is_charge, v.remain_use_cnt, v.max_use_cnt, v.allow_use_cnt, v.item_type, v.battle_use_time_remain, v.battle_use_time_max, v.allow_use_cnt_inbattle, v.state)
-    end)
-    if okd and d then
-      return d
-    end
-    return {
-      id = v.item_id,
-      conf_id = v.item_conf_id,
-      gid = v.gid,
-      num = v.num or 0,
-      canCharge = v.is_charge,
-      remainCnt = v.remain_use_cnt or 0,
-      maxCnt = v.max_use_cnt,
-      allowCnt = v.allow_use_cnt or 0,
-      ItemType = v.item_type,
-      allowUseCntInBattle = v.allow_use_cnt_inbattle or 1,
-      state = v.state
-    }
-  end
-  
-  local function dice_gate_ok(itemData, pet)
-    local okg, BSU = pcall(function()
-      return require("NewRoco.Modules.Core.Battle.Common.BattleSeasonUtils")
-    end)
-    if okg and type(BSU) == "table" and type(BSU.CanUseRareDiceOnPet) == "function" then
-      local okc, can, tip = pcall(BSU.CanUseRareDiceOnPet, BSU, itemData, pet)
-      if okc and false == can then
-        if not ST.dice_gate_t0 then
-          beacon("CS \233\170\176\229\173\144gate\230\139\146\231\187\157(\233\166\150): " .. tostring(tip or "?"), true)
-        else
-          beacon("CS \233\170\176\229\173\144gate\233\135\141\232\175\149\230\139\146\231\187\157: " .. tostring(tip or "?"))
-        end
-        dlog("\233\170\176\229\173\144gate\230\139\146\231\187\157 item=" .. tostring(itemData and itemData.conf_id) .. " tip=" .. tostring(tip or "?"))
-        return false
-      end
-    end
-    return true
-  end
-  
   local function nature_hit_now()
     if tostring(CFG.nature_hit) == "" then
       return false
     end
     local f = ST.flags
     if not f or not f.ok then
-      return false
-    end
-    if ST.mutated or f.mut_type then
       return false
     end
     if f.shiny or f.fantastic or f.nightmare then
@@ -1683,7 +1548,6 @@ function M.init(api)
   end
   
   local function nature_hit_act(tok, no_quota)
-    dlog("\230\140\135\229\174\154\230\128\167\230\160\188\229\145\189\228\184\173 " .. tostring(tok) .. " act=" .. tostring(CFG.nature_act) .. " skipped_n=" .. tostring(ST.nature_skipped or 0) .. " no_quota=" .. tostring(no_quota))
     if tostring(CFG.nature_act):sub(1, 1) == "s" and tostring(CFG.nature_act) ~= "stop" then
       if not no_quota and (ST.nature_skipped or 0) >= (CFG.nature_skip_n or 0) then
         beacon("CS \230\128\167\230\160\188\229\145\189\228\184\173(" .. tostring(tok) .. ") \228\189\134skip\233\133\141\233\162\157(" .. tostring(CFG.nature_skip_n) .. ")\229\183\178\230\187\161 \226\134\146 \231\133\167\229\184\184\230\141\149\230\141\137", true)
@@ -1702,81 +1566,6 @@ function M.init(api)
       pause("\229\145\189\228\184\173\230\140\135\229\174\154\230\128\167\230\160\188: " .. tostring(tok) .. " \226\128\148 \228\186\186\229\183\165\230\142\165\231\174\161\230\141\149\230\141\137")
       return true
     end
-  end
-  
-  local function direct_use_dice(itemData, pet)
-    local ok = try(function()
-      local BNM = _G.BattleManager.battleNetManager
-      local PE = _G.ProtoEnum.BATTLE_REQ_TYPE
-      local me = _G.BattleManager.battlePawnManager.TeamatePlayer
-      local req = BNM:BuildBattleCmdPushbackReq()
-      req.req_type = PE.CMD_USE_ITEM
-      local flow = {
-        req_type = PE.CMD_USE_ITEM,
-        use_item = {
-          target_pet_id = pet.card.guid,
-          item_id = itemData.id or itemData.item_id,
-          player_id = me.guid,
-          target_pet_pos = pet.card.pos
-        }
-      }
-      req.req = {flow}
-      BNM:SendBattleCmdPushbackReq(req, BNM, function()
-      end)
-    end)
-    beacon("CS \233\170\176\229\173\144\231\155\180\229\143\145pushback: " .. tostring(ok), true)
-    dlog("\233\170\176\229\173\144\231\155\180\229\143\145pushback item=" .. tostring(itemData and itemData.conf_id) .. " ok=" .. tostring(ok))
-    return ok
-  end
-  
-  local function dice_input_open()
-    local ok, r = try(function()
-      local bm = battle_main()
-      if not bm or bm.isShowing ~= true or true == bm._inPanelChanging then
-        return false
-      end
-      local Benum = require("NewRoco.Modules.Core.Battle.Common.BattleEnum")
-      local op = bm._curOperateType
-      local fields = {
-        [Benum.Operation.ENUM_SKILL] = "SkillPanel",
-        [Benum.Operation.ENUM_CATCH] = "BallOperation",
-        [Benum.Operation.ENUM_ITEM] = "ItemPanel",
-        [Benum.Operation.ENUM_CHANGE] = "ChangeDicePanel"
-      }
-      local field = fields[op]
-      if nil == field then
-        return false
-      end
-      local p = bm[field]
-      if nil ~= p then
-        local okv, vis = pcall(function()
-          return p:IsVisible()
-        end)
-        if okv and false == vis then
-          return false
-        end
-      end
-      return true
-    end)
-    return ok and true == r
-  end
-  
-  local function try_use_dice()
-    local cid, v = pick_dice()
-    if not cid then
-      return "none"
-    end
-    local pets = enemy_pets()
-    local pet = pets[1]
-    if not pet then
-      return "none"
-    end
-    local itemData = dice_entry_data(v)
-    if not dice_gate_ok(itemData, pet) then
-      return "gate"
-    end
-    dlog(string.format("\233\170\176\229\173\144\229\135\186\230\137\139#%d item=%s(%s) \231\155\180\229\143\145", ST.dice_tries + 1, cid, dice_name(cid)))
-    return direct_use_dice(itemData, pet) and true or false
   end
   
   local function find_option(npc, pred)
@@ -1810,8 +1599,6 @@ function M.init(api)
   
   local ACT_CHESS_BATTLE = enum_act("ACT_CHESS_BATTLE", 10008)
   local ACT_KNOCK_CHESS = enum_act("ACT_KNOCK_CHESS", 249)
-  local ACT_CHANGE_DICE = enum_act("ACT_CHANGE_DICE", 250)
-  local ACT_DIALOG = enum_act("ACT_DIALOG", 21)
   local gate_hooked = false
   
   local function hook_gates()
@@ -1891,11 +1678,35 @@ function M.init(api)
     return table.concat(parts, " ")
   end
   
+  local function dump_options(npc, tag)
+    -- [S6] 补齐官方缺失的调试函数, 重建: 倾倒 NPC 选项表
+    try(function()
+      local ic = npc.InteractionComponent
+      local opts = ic and ic._options or {}
+      local parts = {}
+      for _, o in pairs(opts) do
+        local oka, a = pcall(function()
+          return o:GetActionType()
+        end)
+        local oke, e = pcall(function()
+          return o:IsOptionEnable(true)
+        end)
+        parts[#parts + 1] = tostring(oka and a) .. "/" .. tostring(oke and e)
+      end
+      beacon("CS opts(" .. tostring(tag) .. "): " .. table.concat(parts, " "))
+    end)
+  end
+
   local function engage_chess(npc)
     local actor = actor_of(npc)
     dump_options(npc, "chess")
     hook_gates()
     local o = find_option(npc, function(_, at, en)
+      local t = _G.Enum and _G.Enum.ActionType or nil
+      local kv = t and (t.ACT_KNOCK_BONUS_CATCH or 10009) or 10009
+      return at == kv and true == en
+    end)
+    o = o or find_option(npc, function(_, at, en)
       return at == ACT_CHESS_BATTLE and true == en
     end)
     o = o or find_option(npc, function(_, at, en)
@@ -1925,432 +1736,16 @@ function M.init(api)
     return true
   end
   
-  local function engage_dice(npc, dcfg)
-    local actor = actor_of(npc)
-    dump_options(npc, "dice")
-    local so = special_dice_opt(npc, true)
-    if so then
-      local _, item_id = try(function()
-        return so.config.action.action_param1
-      end)
-      ST.dice = {
-        npc = npc,
-        actor = actor,
-        cfg = dcfg or "spec",
-        spec = true,
-        t0 = os.clock(),
-        t_click = os.clock(),
-        tries = 1,
-        phase = "spec",
-        opt = so,
-        item = item_id
-      }
-      try(function()
-        so:OnOptionAction()
-      end)
-      beacon(string.format("CS \231\137\185\230\174\138\233\170\176\229\173\144\229\183\178\231\130\185: item=%s (\231\130\185\229\135\187\229\141\179\230\139\191, \231\173\137NPC\230\182\136\229\164\177)", tostring(item_id)), true)
-      dlog(string.format("\233\129\173\233\129\135 \231\137\185\230\174\138\233\170\176 item=%s actor=%s \226\134\146 \229\183\178\231\130\185\230\139\191\228\186\134", tostring(item_id), tostring(actor)))
-      ST.next_act = os.clock() + wait(1.2, 0.4)
-      return true
-    end
-    local o = find_option(npc, function(opt, at, en)
-      if true ~= en then
-        return false
-      end
-      if at == ACT_DIALOG or at == ACT_CHANGE_DICE then
-        return true
-      end
-      local okt, t = pcall(function()
-        return opt:GetDisplayText()
-      end)
-      return okt and type(t) == "string" and (t:find("\233\170\176") or t:find("\230\184\133") or t:find("\230\141\161") or t:find("\230\139\190")) ~= nil
-    end)
-    if not o then
-      ST.skipped["d" .. tostring(actor)] = "noopt"
-      beacon(string.format("CS \233\170\176\229\173\144\232\183\179\232\191\135: \230\151\160\233\128\137\233\161\185 actor=%s dice=%s", tostring(actor), tostring(dcfg)), true)
-      dlog(string.format("\233\129\173\233\129\135 \233\170\176\229\173\144 dice=%s actor=%s \226\134\146 \230\151\160\233\128\137\233\161\185\232\183\179\232\191\135", tostring(dcfg), tostring(actor)))
-      return false
-    end
-    ST.dice = {
-      npc = npc,
-      actor = actor,
-      cfg = dcfg,
-      t0 = os.clock(),
-      t_click = os.clock(),
-      tries = 1,
-      phase = "walk"
-    }
-    try(function()
-      o:OnOptionAction()
-    end)
-    local _, oid = try(function()
-      return o.config.id
-    end)
-    beacon(string.format("CS \233\170\176\229\173\144\228\186\164\228\186\146\229\183\178\231\130\185: dice=%s opt=%s", tostring(dcfg), tostring(oid)))
-    dlog(string.format("\233\129\173\233\129\135 \233\170\176\229\173\144 dice=%s actor=%s \226\134\146 \229\183\178\231\130\185\233\128\137\233\161\185%s", tostring(dcfg), tostring(actor), tostring(oid)))
-    ST.next_act = os.clock() + wait(1.2, 0.4)
-    return true
-  end
-  
-  local DICE_KINDS = {
-    "ReplaceEntrySingle",
-    "ReplaceEntryWhole",
-    "ChangeDice"
-  }
-  
-  local function dice_panel()
-    local ok, p, k = pcall(function()
-      local m = _G.NRCModuleManager:GetModule("ChangeDiceModule")
-      if not m then
-        return nil
-      end
-      for _, kind in ipairs(DICE_KINDS) do
-        if m:HasPanel(kind) then
-          return m:GetPanel(kind), kind
-        end
-      end
-    end)
-    if ok then
-      return p, k
-    end
-    return nil, nil
-  end
-  
-  local function buff_quality(conf)
-    if type(conf) ~= "table" then
-      return 0
-    end
-    local _, q = pcall(function()
-      return conf.buff_quality
-    end)
-    return type(q) == "number" and q or 0
-  end
-  
-  local function dice_conf_desc(conf)
-    if type(conf) ~= "table" then
-      return "?"
-    end
-    local _, id = pcall(function()
-      return conf.id
-    end)
-    local _, nm = pcall(function()
-      return conf.buff_name
-    end)
-    return string.format("%s(q%s)", nil ~= nm and "" ~= nm and tostring(nm) or tostring(id), tostring(buff_quality(conf)))
-  end
-  
-  local function face_detail(conf)
-    if type(conf) ~= "table" then
-      return tostring(conf)
-    end
-    local _, id = pcall(function()
-      return conf.id
-    end)
-    local _, bn = pcall(function()
-      return conf.buff_name
-    end)
-    local _, bt = pcall(function()
-      return conf.buff_text
-    end)
-    local _, dn = pcall(function()
-      return conf.dice_name
-    end)
-    local ks = {}
-    pcall(function()
-      for k, _ in pairs(conf) do
-        ks[#ks + 1] = tostring(k)
-      end
-    end)
-    table.sort(ks)
-    return string.format("id=%s \229\144\141=[%s] \232\175\141\229\133\184=[%s] \229\147\129\232\180\168=%s \230\150\135=[%s] \233\148\174=[%s]", tostring(id), tostring(bn), tostring(dn), tostring(buff_quality(conf)), tostring(bt):sub(1, 30), table.concat(ks, ","))
-  end
-  
-  local function dice_finish(result)
-    local d = ST.dice
-    ST.dice = nil
-    if d then
-      ST.skipped["d" .. tostring(d.actor)] = result
-      dlog(string.format("\231\187\147\230\158\156 result=%s kind=%s actor=%s phase=%s", tostring(result), tostring(d.panel_kind), tostring(d.actor), tostring(d.phase)))
-    end
-    enter("SETTLE")
-    ST.t_settle_end = os.clock() + wait(1.0, 0.3)
-  end
-  
-  local function step_dice()
-    local d = ST.dice
-    if not d then
-      enter("SEEK")
-      return
-    end
-    if in_battle() then
-      pause("\233\170\176\229\173\144\229\164\132\231\144\134\228\184\173\230\132\143\229\164\150\229\133\165\230\136\152")
-      return
-    end
-    click_dialog_ok()
-    if d.phase == "spec" then
-      local oka, alive = try(function()
-        return d.npc ~= nil and not d.npc.isDestroy
-      end)
-      if not oka or true ~= alive then
-        beacon(string.format("CS \231\137\185\230\174\138\233\170\176\229\173\144\229\174\140\230\136\144: \229\183\178\230\139\191\229\143\150(item=%s)", tostring(d.item)))
-        dice_finish("taken")
-        return
-      end
-      if os.clock() - d.t_click > 4 and d.tries < 3 then
-        d.tries = d.tries + 1
-        d.t_click = os.clock()
-        try(function()
-          d.opt:OnOptionAction()
-        end)
-        beacon("CS \231\137\185\230\174\138\233\170\176\229\173\144\233\135\141\232\175\149#" .. d.tries)
-        ST.next_act = os.clock() + wait(2.0, 0.5)
-        return
-      end
-      if os.clock() - d.t0 > 14 then
-        beacon("CS \231\137\185\230\174\138\233\170\176\229\173\144\232\182\133\230\151\182\230\156\170\230\182\136\229\164\177, \230\148\190\229\188\131\232\175\165\233\170\176\229\173\144", true)
-        dice_finish("notake")
-      end
-      return
-    end
-    local panel, kind = dice_panel()
-    if not panel then
-      if d.phase == "replaced" or d.phase == "confirmed" then
-        beacon("CS \233\170\176\229\173\144\229\174\140\230\136\144: " .. (d.phase == "confirmed" and "\229\183\178\228\186\164\230\141\162" or "\233\157\162\230\157\191\232\162\171\229\133\179(\230\156\170\231\161\174\232\174\164)"))
-        dice_finish(d.phase == "confirmed" and "exchanged" or "closed")
-        return
-      end
-      local _, hasdlg = try(function()
-        return _G.NRCModuleManager:DoCmd(_G.DialogueModuleCmd.HasDialogue)
-      end)
-      if not d.seen_dialog and true == hasdlg then
-        d.seen_dialog = true
-        beacon("CS \233\170\176\229\173\144\229\175\185\232\175\157\230\146\173\230\148\190\228\184\173")
-      end
-      if true ~= hasdlg and os.clock() - d.t_click > 6 and d.tries < 4 then
-        local npc = d.npc
-        if npc and not npc.isDestroy then
-          local o = find_option(npc, function(_, at, en)
-            return true == en and (at == ACT_DIALOG or at == ACT_CHANGE_DICE)
-          end)
-          if o then
-            d.tries = d.tries + 1
-            try(function()
-              o:OnOptionAction()
-            end)
-            d.t_click = os.clock()
-            beacon("CS \233\170\176\229\173\144\233\128\137\233\161\185\233\135\141\232\175\149#" .. d.tries)
-            ST.next_act = os.clock() + wait(2.5, 0.8)
-            return
-          end
-        end
-      end
-      if os.clock() - d.t0 > 24 then
-        beacon("CS \233\170\176\229\173\144\232\182\133\230\151\182(\233\157\162\230\157\191\230\156\170\229\188\128/\230\181\129\231\168\139\229\141\161\228\189\143), \230\148\190\229\188\131\232\175\165\233\170\176\229\173\144", true)
-        try(function()
-          _G.NRCModuleManager:DoCmd(_G.ChangeDiceModuleCmd.CloseChangeDicePanel)
-        end)
-        dice_finish("timeout")
-      end
-      return
-    end
-    d.panel_kind = kind
-    local my_faces, npc_faces = {}, {}
-    pcall(function()
-      for _, conf in ipairs(panel.myRealDatas or {}) do
-        my_faces[#my_faces + 1] = conf
-      end
-    end)
-    pcall(function()
-      for _, conf in ipairs(panel.newRealDatas or {}) do
-        npc_faces[#npc_faces + 1] = conf
-      end
-    end)
-    if not d.dumped then
-      d.dumped = true
-      local mp, np_ = {}, {}
-      for _, conf in ipairs(my_faces) do
-        mp[#mp + 1] = dice_conf_desc(conf)
-      end
-      for _, conf in ipairs(npc_faces) do
-        np_[#np_ + 1] = dice_conf_desc(conf)
-      end
-      beacon(string.format("CS \233\170\176\229\173\144\233\157\162\230\157\191[%s]: \230\136\145=[%s] NPC=[%s] (\230\140\137\232\175\141\230\157\161\229\144\141\229\136\164\229\164\167\230\136\144\229\138\159)", tostring(kind), table.concat(mp, ","), table.concat(np_, ",")), true)
-      dlog(string.format("\233\157\162\230\157\191 kind=%s actor=%s dice=%s", tostring(kind), tostring(d.actor), tostring(d.cfg)))
-      for i, conf in ipairs(my_faces) do
-        dlog(string.format("  \230\136\145[%d/%d] %s", i, #my_faces, face_detail(conf)))
-      end
-      for i, conf in ipairs(npc_faces) do
-        dlog(string.format("  NPC[%d/%d] %s", i, #npc_faces, face_detail(conf)))
-      end
-      d.raw_great_n = nil
-      pcall(function()
-        local npc = panel.action and panel.action.OwnerNpc
-        local di = npc and npc.serverData and npc.serverData.npc_bonus_info and npc.serverData.npc_bonus_info.npc_dice_info
-        local fis = di and di.dice_face_infos
-        if type(fis) ~= "table" or #fis <= 0 then
-          dlog("  \229\142\159\229\167\139\233\157\162: \231\169\186(npc_dice_info\230\151\160face\229\136\151\232\161\168)")
-          return
-        end
-        local parts, gn = {}, 0
-        for fi, fi_info in ipairs(fis) do
-          local cid = fi_info and fi_info.dice_buff_cfg_id
-          local rc = cid and 0 ~= cid and _G.DataConfigManager:GetSeasonBonusDicebuffConf(cid, true) or nil
-          if rc then
-            local _, nm = pcall(function()
-              return rc.buff_name
-            end)
-            if type(nm) == "string" and nm:find("\229\164\167\230\136\144\229\138\159") ~= nil then
-              gn = gn + 1
-            end
-            parts[#parts + 1] = string.format("[%d]%s", fi, dice_conf_desc(rc))
-          else
-            parts[#parts + 1] = string.format("[%d]cfg%s(\231\169\186)", fi, tostring(cid))
-          end
-        end
-        d.raw_great_n = gn
-        dlog(string.format("  \229\142\159\229\167\139\233\157\162(%d\233\157\162) \229\164\167\230\136\144\229\138\159x%d: %s", #fis, gn, table.concat(parts, " ")))
-      end)
-    end
-    if d.phase == "walk" then
-      if 0 == #my_faces or 0 == #npc_faces then
-        beacon("CS \233\170\176\229\173\144\233\157\162\230\157\191\232\175\141\230\157\161\230\149\176\230\141\174\231\188\186\229\164\177, \229\142\159\230\160\183\229\133\179\233\151\173", true)
-        try(function()
-          panel:RequestClose()
-        end)
-        dice_finish("nodata")
-        return
-      end
-      
-      local function is_great_face(conf)
-        if type(conf) ~= "table" then
-          return false
-        end
-        local _, nm = pcall(function()
-          return conf.buff_name
-        end)
-        return type(nm) == "string" and nm:find("\229\164\167\230\136\144\229\138\159") ~= nil
-      end
-      
-      local my_great_n, npc_great_n = 0, 0
-      for _, conf in ipairs(my_faces) do
-        if is_great_face(conf) then
-          my_great_n = my_great_n + 1
-        end
-      end
-      for _, conf in ipairs(npc_faces) do
-        if is_great_face(conf) then
-          npc_great_n = npc_great_n + 1
-        end
-      end
-      dlog(string.format("\229\134\179\231\173\150 kind=%s \230\136\145\229\164\167\230\136\144\229\138\159=%d/%d NPC\229\164\167\230\136\144\229\138\159=%d/%d \229\142\159\229\167\139\233\157\162\229\164\167\230\136\144\229\138\159=%s", tostring(kind), my_great_n, #my_faces, npc_great_n, #npc_faces, tostring(d.raw_great_n)))
-      if 0 == npc_great_n then
-        for _, conf in ipairs(npc_faces) do
-          local _, hit = pcall(function()
-            return (tostring(conf.buff_name) .. tostring(conf.dice_name) .. tostring(conf.buff_text)):find("\229\164\167\230\136\144\229\138\159") ~= nil
-          end)
-          if hit then
-            dlog("!! \229\175\185\232\180\166\229\188\130\229\184\184: NPC\229\136\164\229\164\167\230\136\144\229\138\159=0 \228\189\134\232\175\141\230\157\161\229\173\151\230\174\181\229\144\171'\229\164\167\230\136\144\229\138\159' \226\134\146 buff_name\229\136\164\230\141\174\229\164\177\230\149\136, \233\156\128\228\191\174")
-            beacon("CS \233\170\176\229\173\144\229\136\164\230\141\174\229\188\130\229\184\184: NPC\230\156\137'\229\164\167\230\136\144\229\138\159'\229\173\151\230\160\183\228\189\134\229\136\1640(\232\167\129dice_sweep.log)", true)
-            break
-          end
-        end
-      end
-      if 0 == npc_great_n then
-        beacon("CS \233\170\176\229\173\144\230\184\133\231\144\134: NPC\230\151\160\229\164\167\230\136\144\229\138\159\232\175\141\230\157\161, \229\136\160\233\153\164\229\156\176\228\184\138\233\170\176\229\173\144", true)
-        dlog(string.format("\229\138\168\228\189\156 \230\184\133\231\144\134: NPC\230\151\160\229\164\167\230\136\144\229\138\159(%d\233\157\162) \226\134\146 OnClearDiceClicked", #npc_faces))
-        try(function()
-          panel:OnClearDiceClicked()
-        end)
-        dice_finish("cleared")
-        return
-      end
-      if my_great_n >= #my_faces then
-        try(function()
-          panel:OnClearDiceClicked()
-        end)
-        beacon("CS \233\170\176\229\173\144\230\184\133\231\144\134: \230\136\145\231\154\132\232\175\141\230\157\161\229\133\168\230\152\175\229\164\167\230\136\144\229\138\159, \229\136\160\233\153\164\229\156\176\228\184\138\233\170\176\229\173\144", true)
-        dice_finish("cleared")
-        return
-      end
-      if "ReplaceEntrySingle" == kind then
-        local worst = #my_faces
-        local okr1 = pcall(function()
-          panel:ApplyMySelectedRow(worst)
-        end)
-        local okr2 = pcall(function()
-          panel:OnReplaceClicked()
-        end)
-        d.phase = "replaced"
-        d.t_act = os.clock()
-        beacon(string.format("CS \233\170\176\229\173\144\230\155\191\230\141\162: \230\136\145\230\156\171\232\161\140(%s) \226\134\144 NPC\229\164\167\230\136\144\229\138\159\232\175\141\230\157\161x%d, 0.6s\229\144\142\232\135\170\229\138\168\233\148\129\229\174\154\229\134\141\231\161\174\232\174\164", dice_conf_desc(my_faces[worst]), npc_great_n), true)
-        dlog(string.format("\229\138\168\228\189\156 \230\155\191\230\141\162(\229\141\149): \233\128\137\230\136\145\232\161\140%d/%d %s \226\134\144 NPC\229\164\167\230\136\144\229\138\159x%d \233\128\137\232\161\140=%s \231\130\185\230\155\191\230\141\162=%s", worst, #my_faces, dice_conf_desc(my_faces[worst]), npc_great_n, tostring(okr1), tostring(okr2)))
-        ST.next_act = os.clock() + 1.1
-        return
-      elseif "ReplaceEntryWhole" == kind and npc_great_n >= #npc_faces then
-        try(function()
-          panel:OnReplaceClicked()
-        end)
-        d.phase = "replaced"
-        d.t_act = os.clock()
-        beacon("CS \233\170\176\229\173\144\230\149\180\233\162\151\228\186\164\230\141\162: NPC\232\175\141\230\157\161\229\133\168\230\152\175\229\164\167\230\136\144\229\138\159", true)
-        dlog("\229\138\168\228\189\156 \230\149\180\233\162\151\228\186\164\230\141\162(\229\133\168): NPC\229\133\168\233\157\162\229\164\167\230\136\144\229\138\159 \226\134\146 \231\130\185\230\155\191\230\141\162")
-        ST.next_act = os.clock() + 1.1
-        return
-      end
-      beacon("CS \233\170\176\229\173\144\232\183\179\232\191\135: " .. tostring(kind) .. "\228\184\141\233\128\130\229\144\136\229\141\149\232\175\141\230\157\161\230\155\191\230\141\162, \229\142\159\230\160\183\229\133\179\233\151\173")
-      dlog(string.format("\229\138\168\228\189\156 \232\183\179\232\191\135: kind=%s NPC\229\164\167\230\136\144\229\138\159=%d/%d \230\136\145\229\164\167\230\136\144\229\138\159=%d/%d (Single\230\137\141\229\141\149\230\141\162; Whole\233\156\128NPC\229\133\168\233\157\162) \226\134\146 \229\133\179\233\157\162\230\157\191\228\191\157\231\149\153", tostring(kind), npc_great_n, #npc_faces, my_great_n, #my_faces))
-      try(function()
-        panel:RequestClose()
-      end)
-      dice_finish("keep")
-      return
-    end
-    if d.phase == "replaced" then
-      if os.clock() - (d.t_act or 0) >= 1.0 then
-        local okc = pcall(function()
-          panel:OnConfirmClicked()
-        end)
-        d.phase = "confirmed"
-        d.t_act = os.clock()
-        d.conf_n = 1
-        beacon("CS \233\170\176\229\173\144\231\161\174\232\174\164: \228\186\164\230\141\162\229\141\143\232\174\174\229\183\178\229\143\145")
-        dlog("\229\138\168\228\189\156 \231\161\174\232\174\164: OnConfirmClicked=" .. tostring(okc) .. " (\231\173\137\230\156\141\229\138\161\229\153\168rsp)")
-      end
-      return
-    end
-    if d.phase == "confirmed" then
-      if os.clock() - (d.t_act or 0) > 6 then
-        d.conf_n = (d.conf_n or 1) + 1
-        d.t_act = os.clock()
-        if d.conf_n >= 3 then
-          beacon("CS \233\170\176\229\173\144\231\161\174\232\174\164\230\151\160\229\147\141\229\186\148, \229\133\179\233\151\173\233\157\162\230\157\191\230\148\190\229\188\131", true)
-          try(function()
-            panel:RequestClose(true)
-          end)
-          dice_finish("noresp")
-        else
-          try(function()
-            panel:OnConfirmClicked()
-          end)
-          beacon("CS \233\170\176\229\173\144\231\161\174\232\174\164\233\135\141\232\175\149#" .. tostring(d.conf_n))
-        end
-      end
-      return
-    end
-  end
-  
   local function scan()
     local pos = my_pos()
     local ok, npcs = try(function()
       return _G.NRCModuleManager:DoCmd(_G.NPCModuleCmd.GetAllNPC)
     end)
     if not ok or type(npcs) ~= "table" then
-      return nil, nil, nil, nil
+      return nil
     end
     local bc, bcd = nil, math.huge
-    local bd, bdd, bdcfg = nil, math.huge
-    local bs, bsd = nil, math.huge
-    local n_chess, n_dice, n_spec = 0, 0, 0
+    local n_chess = 0
     for _, npc in pairs(npcs) do
       if type(npc) == "table" and not npc.isDestroy then
         local okp, p = try(function()
@@ -2364,32 +1759,17 @@ function M.init(api)
             if bcd > d and (not ST.skipped[a] or ST.skipped[a] == "rkill") then
               bc, bcd = npc, d
             end
-          else
-            local dcfg = dice_cfg(npc)
-            if dcfg then
-              n_dice = n_dice + 1
-              local a = actor_of(npc)
-              if bdd > d and not ST.skipped["d" .. tostring(a)] then
-                bd, bdd, bdcfg = npc, d, dcfg
-              end
-            elseif special_dice_opt(npc, false) then
-              n_spec = n_spec + 1
-              local a = actor_of(npc)
-              if bsd > d and not ST.skipped["d" .. tostring(a)] then
-                bs, bsd = npc, d
-              end
-            end
           end
         end
       end
     end
-    beacon(string.format("CS \230\137\171\230\143\143: \230\163\139\229\173\144=%d(\230\156\128\232\191\145%dm) \233\170\176\229\173\144=%d \231\137\185\230\174\138\233\170\176=%d \232\183\179\232\191\135=%d", n_chess, math.floor(math.sqrt(bcd == math.huge and 0 or bcd) / 100), n_dice, n_spec, count_table(ST.skipped)))
-    return bc, bd, bdcfg, bs
+    beacon(string.format("CS \230\137\171\230\143\143: \229\165\135\233\129\135=%d(\230\156\128\232\191\145%dm) \232\183\179\232\191\207=%d", n_chess, math.floor(math.sqrt(bcd == math.huge and 0 or bcd) / 100), count_table(ST.skipped)))
+    return bc
   end
   
   local function wsw_off()
     pcall(function()
-      local p = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+      local p = (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt"
       local f = io.open(p, "r")
       local txt = ""
       if f then
@@ -2417,15 +1797,7 @@ function M.init(api)
   end
   
   local function step_seek()
-    local chess, dice, dcfg, spec = scan()
-    if spec and 1 == CFG.auto_dice and engage_dice(spec, nil) then
-      enter("DICE")
-      return
-    end
-    if dice and 1 == CFG.auto_dice and (in_list(CFG.dice_pick, dcfg) or in_list(CFG.dice_clear, dcfg)) and engage_dice(dice, dcfg) then
-      enter("DICE")
-      return
-    end
+    local chess = scan()
     if chess then
       ST.target = chess
       if engage_chess(chess) then
@@ -2453,7 +1825,7 @@ function M.init(api)
       end
     end
     beacon(string.format("CS \229\174\140\230\136\144: \230\184\133\229\156\186%d\229\156\186, \229\188\130\232\137\178%d%s, \230\128\167\230\160\188\231\149\153%d, \233\162\132\231\149\153\231\149\153%d, \229\141\135\231\186\167\230\184\133%d", ST.battles, n_shiny, n_shiny > 0 and "(\228\186\186\229\183\165\230\142\165\231\174\161)" or "", n_nat, n_res, n_rkill), true)
-    show_tip(string.format("\230\163\139\229\173\144\230\184\133\229\156\186\229\174\140\230\136\144: %d\229\156\186%s%s%s%s", ST.battles, n_shiny > 0 and string.format(", \229\137\169\229\188\130\232\137\178%d\229\143\170\229\190\133\228\186\186\229\183\165", n_shiny) or "", n_nat > 0 and string.format(", \230\128\167\230\160\188\231\149\153%d\229\143\170", n_nat) or "", n_res > 0 and string.format(", \233\162\132\231\149\153\231\149\153%d\229\143\170", n_res) or "", n_rkill > 0 and string.format(", \229\141\135\231\186\167\230\155\191\230\141\162\230\184\133%d\229\143\170", n_rkill) or ""))
+    show_tip(string.format("\229\165\135\233\129\143\230\184\133\229\156\186\229\174\140\230\136\144: %d\229\156\186%s%s%s%s", ST.battles, n_shiny > 0 and string.format(", \229\137\169\229\188\130\232\137\178%d\229\143\170\229\190\133\228\186\186\229\183\165", n_shiny) or "", n_nat > 0 and string.format(", \230\128\167\230\160\188\231\149\153%d\229\143\170", n_nat) or "", n_res > 0 and string.format(", \233\162\132\231\149\153\231\149\153%d\229\143\170", n_res) or "", n_rkill > 0 and string.format(", \229\141\135\231\186\167\230\155\191\230\141\162\230\184\133%d\229\143\170", n_rkill) or ""))
     wsw_off()
     enter("IDLE")
   end
@@ -2473,17 +1845,13 @@ function M.init(api)
       ST.last_cast = 0
       ST.petclick_n = 0
       ST.last_enemy_base = nil
+      ST.s6_base0 = nil
+      ST.s6_break_at = nil
+      ST.s6_shell_thr = nil
+      ST.s6_shell_kind = nil
       ST.stat_dumped = false
       ST.dump2_at = nil
       ST.cur_nature = nil
-      ST.mutated = nil
-      ST.mut_item = nil
-      ST.dice_t0 = nil
-      ST.dice_next = 0
-      ST.dice_tries = 0
-      ST.dice_direct_n = 0
-      ST.dice_giveup_at = nil
-      ST.dice_gate_t0 = nil
       ST.catch_next = nil
       ST.flee_direct = nil
       ST.kill_direct = nil
@@ -2546,6 +1914,200 @@ function M.init(api)
       beacon("CS \229\183\177\230\150\185\231\178\190\231\129\181\230\173\187\228\186\161 \226\134\146 \233\128\131\232\183\145\232\183\179\232\191\135 actor=" .. tostring(actor), true)
     end
     if ST.bphase == "SHELL" then
+      -- [S6.5] 有壳: 敌人以记忆形态(如9007)入场, 打到 base_conf 变化=破壳(实测 9007→3011),
+      --       破壳后才从 pawn 合成 flags 分类; 12s 无变化按无壳处理直接分类
+      if not (ST.flags and ST.flags.ok) then
+        local cur_base = enemy_base_conf()
+        if cur_base and not ST.s6_base0 then
+          ST.s6_base0 = cur_base
+          -- [S7.1] 记录壳的捕捉阈值 (同种类壳基线=250; 阈值异常=壳内有特殊个体)
+          ST.s6_shell_thr = 250
+          for _, pet in ipairs(enemy_pets()) do
+            pcall(function()
+              local bi2 = pet.card.petInfo.battle_inside_pet_info
+              ST.s6_shell_thr = tonumber(bi2 and bi2.catch_info and bi2.catch_info.threshold)
+                or tonumber(bi2 and bi2.catch_info and bi2.catch_info.initial_threshold) or 250
+            end)
+            break
+          end
+          beacon("CS S6壳阈值: " .. tostring(ST.s6_shell_thr) .. " (base=" .. tostring(cur_base) .. ")")
+          local oknm, nm = pcall(function()
+            local c = _G.DataConfigManager.GetPetbaseConf and _G.DataConfigManager:GetPetbaseConf(cur_base)
+            return c and c.name or ""
+          end)
+          nm = tostring(oknm and nm or "")
+          ST.s6_shell_kind = nil
+          -- [S7.2] 壳类型→破壳后形态 (游戏机制): 酸涩=必定污染, 奇妙=必定奇异, 美好=概率异色
+          if nm:find("酸涩", 1, true) then
+            ST.s6_shell_kind = "wr"
+          elseif nm:find("奇妙", 1, true) then
+            ST.s6_shell_kind = "qs"
+          elseif nm:find("美好", 1, true) then
+            ST.s6_shell_kind = "ys10"
+          end
+          if nm:find("记忆", 1, true) then
+            -- [S7.3] 清理范围过滤 (sweep_kinds)
+            local wanted = false
+            for tok in tostring(CFG.sweep_kinds or ""):gmatch("[^,]+") do
+              local t2 = tok:gsub("^%s+", ""):gsub("%s+$", "")
+              if t2 ~= "" and nm:find(t2, 1, true) then
+                wanted = true
+              end
+            end
+            if not wanted then
+              ST.skipped[actor_of(ST.target)] = "unwanted"
+              ST.bphase = "FLEE"
+              ST.s6_base0 = nil
+              ST.s6_shell_kind = nil
+              beacon("CS " .. nm .. " 不在清理范围(sweep_kinds=" .. tostring(CFG.sweep_kinds) .. ") → 退出", true)
+              return
+            end
+            beacon("CS S6壳形态: base=" .. tostring(cur_base) .. " (先打壳)")
+          else
+            -- [S6.6] 非奇遇战斗(接近路上撞到的野怪): 退出不处理
+            ST.skipped[actor_of(ST.target)] = "notenc"
+            ST.bphase = "FLEE"
+            ST.s6_base0 = nil
+            beacon("CS \233\157\158\229\165\135\233\129\135\230\210\152\230\150\151(" .. nm .. ") \226\134\146 \233\128\128\229\135\186\228\184\141\230\184\133\231\144\134", true)
+            return
+          end
+        end
+        local broke = cur_base and ST.s6_base0 and cur_base ~= ST.s6_base0
+        if broke and not ST.s6_break_at then
+          ST.s6_break_at = os.clock() + 2.0
+          beacon("CS \231\160\179\231\160\180(base " .. tostring(ST.s6_base0) .. "→" .. tostring(cur_base) .. ") \233\153\143\229\190\1332s\231\168\179\229\174\154", true)
+        end
+        local ready = false
+        if broke and ST.s6_break_at and os.clock() > ST.s6_break_at then
+          ready = true
+        elseif not broke and ST.s6_base0 and os.clock() - ST.t_enter > 12 then
+          ready = true
+          beacon("CS S6: 12s\230\156\170\231\160\179\231\160\180 \226\134\146 \230\140\137\230\151\179\230\151\160\229\163\179\229\164\132\231\144\134", true)
+        end
+        local en = ready and enemy_nature() or nil
+        if en and en.base then
+          local blood = nil
+          local mtv = 0
+          local ci_thr = 250
+          local shiny = false
+          for _, pet in ipairs(enemy_pets()) do
+            try(function()
+              local pi = pet.card.petInfo
+              local bc = pi and pi.battle_common_pet_info
+              if bc then
+                blood = bc.blood_id or blood
+                mtv = tonumber(bc.mutation_type) or 0
+                local bi2 = pi.battle_inside_pet_info
+                ci_thr = tonumber(bi2 and bi2.catch_info and bi2.catch_info.threshold) or tonumber(bi2 and bi2.catch_info and bi2.catch_info.initial_threshold) or 250
+                for k, vv in pairs(bc) do
+                  local kl = tostring(k):lower()
+                  if kl:find("shin", 1, true) and vv then
+                    shiny = true
+                  end
+                end
+                local bi = pi.battle_inside_pet_info
+                if type(bi) == "table" then
+                  for k, vv in pairs(bi) do
+                    local kl = tostring(k):lower()
+                    if kl:find("shin", 1, true) and vv then
+                      shiny = true
+                    end
+                  end
+                end
+              end
+            end)
+            break
+          end
+          -- [S6.8] 形态=mt位+血脉, 与 web cap 分类同口径:
+          -- sy=mt&1 | fq=blood24 | np=blood23 或 mt&(4|32|128) | ch=mt&2 | gl=mt&8
+          -- (实测: 破壳 pawn 的 blood_id 常为 nil, mt 位是主要信号)
+          local k256 = mtv % 256
+          if 0 ~= k256 & 1 then
+            shiny = true
+          end
+          local is_nm = false
+          local is_fant = false
+          local PBT = _G.Enum and _G.Enum.PetBloodType or nil
+          if blood ~= nil and PBT and nil ~= PBT.PBT_NIGHTMARE and blood == PBT.PBT_NIGHTMARE then
+            is_nm = true
+            beacon("CS S6血脉: 梦魇 → 污染槽(wr)", true)
+          end
+          if blood == 24 then
+            is_fant = true
+            beacon("CS S6血脉: 奇异血脉(24) → 奇异槽(qs)", true)
+          end
+          if blood == 23 or 0 ~= k256 & 4 or 0 ~= k256 & 32 or 0 ~= k256 & 128 then
+            is_nm = true
+            beacon("CS S6形态: 污染(mt=" .. mtv .. " blood=" .. tostring(blood) .. ") → 污染槽(wr)", true)
+          end
+          if not (shiny or is_nm or is_fant) and (0 ~= k256 & 2 or 0 ~= k256 & 8) then
+            is_fant = true
+            beacon("CS S6形态: 混乱/琉璃(mt=" .. mtv .. ") → 奇异槽(qs)", true)
+          end
+          -- [S7.0] 阈值判据: 特殊个体 catch_info.threshold=1000 (普通=250, 20场实测唯一例外)
+          -- 奇异(纯血脉)在 pawn 上无信号, 阈值是唯一可判差异 → 未知特殊保底走捕捉
+          -- [S7.1] 壳阈值异常: 仅美好壳(9010)内=异色信号; 未知壳类型=保底奇异槽
+          if not (shiny or is_nm or is_fant) and ST.s6_shell_thr and ST.s6_shell_thr ~= 250 then
+            if ST.s6_shell_kind == "ys10" then
+              shiny = true
+              beacon("CS S6美好壳阈值异常: " .. tostring(ST.s6_shell_thr) .. " → 异色槽(ys)", true)
+            else
+              is_fant = true
+              beacon("CS S6壳阈值异常: " .. tostring(ST.s6_shell_thr) .. " → 奇异槽(qs) 保底捕捉", true)
+            end
+          end
+          -- [S7.2] 壳类型主判据 (优先级最高, 用户提供机制): 酸涩=必定污染, 奇妙=必定奇异
+          if ST.s6_shell_kind == "wr" then
+            is_nm = true
+            beacon("CS S6壳型: 酸涩的记忆 → 必定污染 → 污染槽(wr)", true)
+          elseif ST.s6_shell_kind == "qs" then
+            is_fant = true
+            beacon("CS S6壳型: 奇妙的记忆 → 必定奇异 → 奇异槽(qs)", true)
+          end
+          -- [S6.9] pawn 字段探查: 一次性记录真身 pawn 的可用标志键(找奇异/异色的 pawn 侧信号)
+          do
+            local seen_keys = {}
+            for _, pet in ipairs(enemy_pets()) do
+              pcall(function()
+                local pi = pet.card.petInfo
+                if pi then
+                  for k in pairs(pi) do
+                    seen_keys["pi." .. tostring(k)] = true
+                  end
+                  local bc = pi.battle_common_pet_info
+                  if type(bc) == "table" then
+                    for k in pairs(bc) do
+                      seen_keys["bc." .. tostring(k)] = true
+                    end
+                  end
+                  local bi = pi.battle_inside_pet_info
+                  if type(bi) == "table" then
+                    for k in pairs(bi) do
+                      seen_keys["bi." .. tostring(k)] = true
+                    end
+                  end
+                end
+              end)
+              break
+            end
+            local ks = {}
+            for k in pairs(seen_keys) do
+              ks[#ks + 1] = k
+            end
+            table.sort(ks)
+            beacon("CS S6pawn字段: " .. table.concat(ks, " "))
+          end
+          ST.flags = {
+            ok = true,
+            shiny = shiny,
+            fantastic = is_fant,
+            nightmare = is_nm,
+            mixblood = false,
+            blood_raw = blood
+          }
+          beacon(string.format("CS S6分类: base=%s blood=%s mt=%s nm=%s fant=%s shiny=%s 壳阈=%s 真阈=%s", tostring(en.base), tostring(blood), tostring(mtv), tostring(is_nm), tostring(is_fant), tostring(shiny), tostring(ST.s6_shell_thr), tostring(ci_thr)), true)
+        end
+      end
       if ST.flags and ST.flags.ok then
         ST.shell_wait = nil
         ST.bphase = classify()
@@ -2619,14 +2181,16 @@ function M.init(api)
               local en = enemy_nature()
               local w_kg = (en and en.w or 0) / 1000
               local kind = ST.flags and ST.flags.mixblood and "h" or "p"
-              local rhit, r = reserve_take(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz)
+              local rhit, r = reserve_take(enemy_name(), en and en.txt, w_kg, en and en.vc, kind, en and en.sz, en and en.gender)
               if rhit then
                 hit = true
                 rres = r
                 tok = string.format("预留:%s·%s 已预留%d", r.name ~= "" and r.name or "任意名", "" ~= r.nat and r.nat or "任意性格", r.used)
                 ST.reserve_n = (ST.reserve_n or 0) + 1
               end
-            elseif not forced_kill then
+            end
+            -- [S6] 预留与性格独立判定 (S5 的 elseif 遮蔽了性格检查)
+            if not hit and not forced_kill then
               hit, tok = nature_hit_now()
             end
           end
@@ -2635,41 +2199,24 @@ function M.init(api)
             rres.kept_norm[#rres.kept_norm + 1] = actor_of(ST.target)
           end
           if not takeover and not direct_kill then
-            local cid = (1 == CFG.dice_wu or 1 == CFG.dice_qi) and pick_dice() or nil
-            if cid then
-              ST.bphase = "DICE"
-              ST.dice_t0 = os.clock()
-              ST.dice_tries = 0
-              ST.dice_direct_n = 0
-              ST.dice_giveup_at = nil
-              ST.dice_gate_t0 = nil
-              ST.dice_page_t0 = nil
-              local md = tonumber(CFG.mutate_delay) or 0.5
-              ST.dice_next = os.clock() + wait(md, md * 0.3)
-              beacon(string.format("CS \230\153\174\233\128\154%s \226\134\146 \228\184\138\233\170\176(%s), \229\133\136%s", hit and "(\230\128\167\230\160\188\233\133\141\233\162\157\230\187\161)" or "", dice_name(cid), tostring(CFG.dice_order)), true)
-              dlog(string.format("\230\153\174\233\128\154%s \226\134\146 \228\184\138\233\170\176 %s(wu=%s qi=%s order=%s)", hit and "(\233\133\141\233\162\157\230\187\161)" or "", dice_name(cid), tostring(CFG.dice_wu), tostring(CFG.dice_qi), tostring(CFG.dice_order)))
-            elseif hit then
+            if hit then
               ST.bphase = "CATCH"
-              beacon("CS \230\128\167\230\160\188skip\233\133\141\233\162\157\230\187\161\228\184\148\232\131\140\229\140\133\230\151\160\233\170\176 \226\134\146 \231\133\167\229\184\184\230\141\149\230\141\137", true)
+              beacon("CS \230\128\167\230\160\188\229\145\189\228\184\173\230\156\170\231\149\153\229\156\186 \226\134\146 \231\133\167\229\184\184\230\141\159\230\141\137", true)
             else
-              beacon("CS \232\131\140\229\140\133\230\151\160\233\170\176 \226\134\146 \230\140\137\230\153\174\233\128\154\230\137\147\230\173\187", true)
-              dlog("\232\131\140\229\140\133\230\151\160\233\170\176(wu=" .. tostring(CFG.dice_wu) .. " qi=" .. tostring(CFG.dice_qi) .. ") \226\134\146 \230\137\147\230\173\187")
+              -- [S6] 普通记忆精灵默认捕捉 (act_normal=catch), 配 kill 恢复旧打死行为
+              local na = tostring(CFG.act_normal or "catch"):lower()
+              if na:sub(1, 1) == "k" then
+                beacon("CS \230\151\160\232\189\172\230\141\162\228\186\139\228\187\182 \226\134\146 \230\137\147\230\173\187", true)
+              else
+                ST.bphase = "CATCH"
+                local cd = tonumber(CFG.catch_delay) or 1.2
+                ST.catch_next = os.clock() + wait(cd, cd * 0.3)
+                beacon("CS 无预留/性格命中 → 捕捉(普通)", true)
+              end
             end
           end
         end
-      elseif not ST.last_enemy_base then
-        ST.last_enemy_base = enemy_base_conf()
-      else
-        local cur = enemy_base_conf()
-        if cur and ST.last_enemy_base and cur ~= ST.last_enemy_base and not ST.shell_wait then
-          ST.shell_wait = os.clock() + 4.0
-          beacon(string.format("CS \229\163\179\231\160\180(\229\133\156\229\186\149: base %s->%s, \229\174\189\233\153\1444s\231\173\137\230\160\135\232\174\176)", tostring(ST.last_enemy_base), tostring(cur)), true)
-        end
-        if ST.shell_wait and os.clock() > ST.shell_wait then
-          beacon("CS \229\163\179\231\160\180\230\160\135\232\174\1764s\230\156\170\229\136\176 \226\134\146 \230\140\137\230\153\174\233\128\154\230\137\147\230\173\187(\229\174\129\230\188\143\230\141\149\230\141\137\228\184\141\232\175\175\233\128\131)", true)
-          ST.shell_wait = nil
-          ST.bphase = "KILL"
-        end
+        -- [S6.5] 破壳检测已前移到 flags 合成段; 等壳期间保持攻击(落到底部 press_skill)
       end
     end
     if ST.shell_wait then
@@ -2701,80 +2248,6 @@ function M.init(api)
     elseif "FLEE" == ph then
       do_escape()
       ST.next_act = os.clock() + wait(1.0, 0.35)
-    elseif "DICE" == ph then
-      if ST.mutated then
-        local f = ST.flags
-        dlog(string.format("\229\143\152\229\188\130\231\161\174\232\174\164 \226\134\146 \232\189\172\230\141\149\230\141\137 (s=%s f=%s n=%s)", tostring(f and f.shiny), tostring(f and f.fantastic), tostring(f and f.nightmare)))
-        if f and f.ok and f.shiny then
-          ST.bphase = "FLEE"
-        elseif f and f.ok and (f.fantastic or f.nightmare) then
-          ST.bphase = "CATCH"
-          local cd = tonumber(CFG.catch_delay) or 1.2
-          ST.catch_next = os.clock() + wait(cd, cd * 0.3)
-          beacon("CS \229\143\152\229\188\130\229\174\140\230\136\144 \226\134\146 \232\189\172\230\141\149\230\141\137", true)
-        else
-          ST.bphase = "KILL"
-        end
-        ST.next_act = os.clock() + wait(0.3, 0.1)
-        return
-      end
-      if ST.dice_giveup_at and os.clock() > ST.dice_giveup_at then
-        beacon("CS \233\170\176\229\173\144\231\155\180\229\143\1452\230\172\161\230\151\160\229\143\152\229\188\130(\230\156\141\229\138\161\229\153\168\230\139\146) \226\134\146 \230\148\190\229\188\131\232\189\172\230\137\147\230\173\187", true)
-        dlog("\233\170\176\229\173\144\231\155\180\229\143\1452\230\172\161\230\151\160\229\143\152\229\188\130 \226\134\146 KILL")
-        ST.bphase = "KILL"
-        ST.next_act = os.clock() + wait(1.0, 0.3)
-        return
-      end
-      if os.clock() - ST.dice_t0 > 45 then
-        beacon("CS \233\170\176\229\173\14445s\230\151\160\229\143\152\229\188\130\230\188\148\229\135\186 \226\134\146 \230\148\190\229\188\131\232\189\172\230\137\147\230\173\187", true)
-        dlog("\233\170\176\229\173\14445s\232\182\133\230\151\182\230\148\190\229\188\131 \226\134\146 KILL")
-        ST.bphase = "KILL"
-        ST.next_act = os.clock() + wait(1.0, 0.3)
-        return
-      end
-      if os.clock() < ST.dice_next then
-        return
-      end
-      if not dice_input_open() then
-        if not ST.dice_page_t0 then
-          ST.dice_page_t0 = os.clock()
-          dlog("\230\140\135\228\187\164\233\157\162\230\157\191\230\156\170\229\188\128, \231\173\137\229\190\133settle")
-        end
-        if os.clock() - ST.dice_page_t0 > 12 then
-          beacon("CS \230\140\135\228\187\164\233\157\162\230\157\19112s\230\156\170settle \226\134\146 \232\189\172\230\137\147\230\173\187", true)
-          ST.dice_page_t0 = nil
-          ST.bphase = "KILL"
-          ST.next_act = os.clock() + wait(1.0, 0.3)
-          return
-        end
-        ST.next_act = os.clock() + 0.25
-        return
-      end
-      ST.dice_page_t0 = nil
-      ST.dice_tries = ST.dice_tries + 1
-      local r = try_use_dice()
-      if "none" == r then
-        beacon("CS \230\151\160\229\143\175\231\148\168\233\170\176/\230\151\160\230\149\140\229\174\160 \226\134\146 \232\189\172\230\137\147\230\173\187", true)
-        dlog("\233\170\176\229\173\144none \226\134\146 KILL")
-        ST.bphase = "KILL"
-      elseif "gate" == r then
-        if not ST.dice_gate_t0 then
-          ST.dice_gate_t0 = os.clock()
-          dlog(string.format("\233\170\176\229\173\144gate\229\174\189\233\153\144\229\188\128\229\167\139 %.1fs", CFG.dice_gate_grace))
-        end
-        if os.clock() - ST.dice_gate_t0 < CFG.dice_gate_grace then
-          return
-        end
-        beacon(string.format("CS \233\170\176\229\173\144gate\230\140\129\231\187\173\230\139\146\231\187\157(\229\174\189\233\153\144%gs\232\182\133) \226\134\146 \232\189\172\230\137\147\230\173\187", CFG.dice_gate_grace), true)
-        dlog("\233\170\176\229\173\144gate\229\174\189\233\153\144\232\182\133\230\151\182 \226\134\146 KILL")
-        ST.bphase = "KILL"
-      end
-      ST.dice_direct_n = (ST.dice_direct_n or 0) + 1
-      if ST.dice_direct_n >= 2 then
-        ST.dice_giveup_at = os.clock() + 10
-      end
-      ST.dice_next = os.clock() + wait(8, 2)
-      ST.next_act = os.clock() + wait(0.3, 0.1)
     end
   end
   
@@ -2811,8 +2284,6 @@ function M.init(api)
       step_engage()
     elseif "BATTLE" == s then
       step_battle()
-    elseif "DICE" == s then
-      step_dice()
     elseif "SETTLE" == s then
       step_settle()
     end
@@ -2834,11 +2305,11 @@ function M.init(api)
   end
   
   EXT.ticks[#EXT.ticks + 1] = tick
-  local WSW = (type(os) == "table" and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/config/WebSwitches.txt"
+  local function WSW() return (_G.ROCO_CFG_DIR or "C:/Users/WindH/Desktop/rocomods/example/config") .. "/WebSwitches.txt" end
   
   local function web_flag()
     local ok, v = pcall(function()
-      local f = io.open(WSW, "r")
+      local f = io.open(WSW(), "r")
       if not f then
         return nil
       end
@@ -2861,14 +2332,13 @@ function M.init(api)
       r.kept_norm = {}
       r.kept_shiny = {}
     end
-    ST.dice = nil
     ST.next_rest_at = math.max(8, math.floor(gauss(11, 2) + 0.5))
     ST.resting_until = 0
     pcall(cfg_load)
     enter("SEEK")
     ST.next_act = os.clock() + 0.5
     beacon("ChessSweep \229\144\175\229\138\168(\231\189\145\233\161\181)", true)
-    show_tip("\230\163\139\229\173\144\230\184\133\229\156\186\229\144\175\229\138\168 (\231\189\145\233\161\181\229\188\128\229\133\179 \230\154\130\229\129\156/\231\187\167\231\187\173)")
+    show_tip("\229\165\135\233\129\143\230\184\133\229\156\186\229\144\175\229\138\168 (\231\189\145\233\161\181\229\188\128\229\133\179 \230\154\130\229\129\156/\231\187\167\231\187\173)")
   end
   
   local web_n = 0
@@ -2890,7 +2360,7 @@ function M.init(api)
         ST.paused_from = nil
         enter("IDLE" == back and "SEEK" or back)
         ST.next_act = os.clock() + 0.5
-        show_tip("\230\163\139\229\173\144\230\184\133\229\156\186\231\187\167\231\187\173: " .. back)
+        show_tip("\229\165\135\233\129\143\230\184\133\229\156\186\231\187\167\231\187\173: " .. back)
         beacon("CS \231\187\167\231\187\173: " .. back)
       end
     elseif ST.state ~= "IDLE" and ST.state ~= "PAUSE" then
@@ -2898,7 +2368,7 @@ function M.init(api)
       pcall(flush)
     end
   end
-  beacon("ChessSweep v4.8 installed(\233\162\132\231\149\153\230\181\174\231\170\151; 11-15\233\170\176\232\129\148\229\138\168API\233\128\128\229\189\185): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; config=" .. CFG_PATH, true)
+  beacon("ChessSweep v5.1 installed(\233\162\132\231\149\153\230\181\174\231\170\151; 11-1512-31\233\170\176\229\173\144\232\161\128\229\189\185S6): \231\189\145\233\161\181dock\229\188\128\229\133\179\230\142\167\229\136\182; config=" .. CFG_PATH(), true)
   return true
 end
 

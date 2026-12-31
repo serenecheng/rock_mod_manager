@@ -123,9 +123,11 @@ function M.init(api)
 
   -- v2网页化: 战斗内持续把敌方(名字|性格)写 config/Nature.txt(内容不变不重写,
   -- 脱战清空), 网页悬浮窗实时显示; 游戏内热键左Alt已移除.
-  local NAT = (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH")
-      .. "/Desktop/rocomods/config/Nature.txt"
+  local function NAT()
+    return (_G.ROCO_CFG_DIR or (((type(os) == "table" and type(os.getenv) == "function")
+      and os.getenv("USERPROFILE")) or "C:/Users/WindH"))
+      .. "/config/Nature.txt"
+  end
   local last_w = "\0" -- 哨兵: 永不等于真实内容
   local nv_n = 0
   EXT.ticks[#EXT.ticks + 1] = function()

@@ -1,22 +1,27 @@
--- [恢复说明] 本文件由 bank/钓鱼mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 local HAS_ENV = type(os) == "table" and type(os.getenv) == "function"
 local CELL = 2000
-local BASE_X, BASE_Y = 306000, 408000
+local BASE_X, BASE_Y = 306000, 306000
 local RECT = {
   286000,
   388000,
   734000,
   836000
 }
-local DIR = (HAS_ENV and os.getenv("USERPROFILE") or "C:/Users/WindH") .. "/Desktop/rocomods/exploremap"
-local F_EXP, F_LIVE, F_CFG, F_SIG = DIR .. "/explored.txt", DIR .. "/live.txt", DIR .. "/config.txt", DIR .. "/reset.signal"
-local F_PETS = DIR .. "/pets.txt"
-local F_KN = DIR .. "/knights.txt"
-local F_DICE = DIR .. "/dice.txt"
-local F_PEOPLE = DIR .. "/people.txt"
-local F_ME = DIR .. "/me.txt"
-local F_HUNT = DIR .. "/hunt.jsonl"
+-- [多开v2] 全工作树按uid隔离: 路径站点全部函数化, 每次读写动态求值跟随 _G.ROCO_BASE (登录前=共享旧树兜底)
+local function DIR()
+  return (_G.ROCO_BASE or ((HAS_ENV and os.getenv("USERPROFILE")) or "C:/Users/WindH") .. "/Desktop/rocomods") .. "/exploremap"
+end
+local function F_EXP() return DIR() .. "/explored.txt" end
+local function F_LIVE() return DIR() .. "/live.txt" end
+local function F_CFG() return DIR() .. "/config.txt" end
+local function F_SIG() return DIR() .. "/reset.signal" end
+local function F_PETS() return DIR() .. "/pets.txt" end
+local function F_KN() return DIR() .. "/knights.txt" end
+local function F_DICE() return DIR() .. "/dice.txt" end
+local function F_PEOPLE() return DIR() .. "/people.txt" end
+local function F_ME() return DIR() .. "/me.txt" end
+local function F_HUNT() return DIR() .. "/hunt.jsonl" end
 local EXP = {}
 local EXP_N = 0
 local RADIUS = 3000
@@ -28,7 +33,7 @@ local LAST_FLUSH, LAST_LIVE, LAST_SIG = 0, 0, 0
 
 local function log(api, msg)
   pcall(function()
-    local f = io.open(DIR .. "/exploremap.log", "a")
+    local f = io.open(DIR() .. "/exploremap.log", "a")
     if f then
       f:write(os.date("%Y-%m-%d %H:%M:%S ") .. msg .. "\r\n")
       f:close()
@@ -38,7 +43,7 @@ end
 
 local function load_config(api)
   local ok, raw = pcall(function()
-    local f = io.open(F_CFG, "r")
+    local f = io.open(F_CFG(),"r")
     if not f then
       return nil
     end
@@ -58,7 +63,7 @@ end
 
 local function load_explored(api)
   local ok, n = pcall(function()
-    local f = io.open(F_EXP, "r")
+    local f = io.open(F_EXP(),"r")
     if not f then
       return 0
     end
@@ -88,7 +93,7 @@ local function flush_explored(api)
     for k in pairs(EXP) do
       parts[#parts + 1] = k .. "\n"
     end
-    local f = assert(io.open(F_EXP, "w"))
+    local f = assert(io.open(F_EXP(),"w"))
     f:write(table.concat(parts))
     f:close()
   end)
@@ -100,7 +105,7 @@ end
 
 local function write_live()
   pcall(function()
-    local f = io.open(F_LIVE, "w")
+    local f = io.open(F_LIVE(),"w")
     if f then
       f:write(string.format("%d,%d,%d,%d,%d", PX, PY, PSCENE, EXP_N, RADIUS))
       f:close()
@@ -140,6 +145,7 @@ local NPCPB = {}
 local PETDBG = false
 local KNDBG = false
 local KN_T, KN_B, KN_S = 0, 0, 0
+local KN_F = {}
 local KN_IDS = {}
 local POSRC = {}
 
@@ -179,9 +185,14 @@ end
 
 local function write_knights()
   pcall(function()
-    local f = io.open(F_KN, "w")
+    local f = io.open(F_KN(),"w")
     if f then
-      f:write(string.format("%d,%d,%d", KN_T, KN_B, KN_S))
+      local fs = {}
+      for fn, fc in pairs(KN_F) do
+        fs[#fs + 1] = fn .. "=" .. tostring(fc)
+      end
+      table.sort(fs)
+      f:write(string.format("%d,%d,%d|%s", KN_T, KN_B, KN_S, table.concat(fs, ",")))
       f:close()
     end
   end)
@@ -208,7 +219,7 @@ end
 
 local function hunt_log(line)
   pcall(function()
-    local f = io.open(F_HUNT, "a")
+    local f = io.open(F_HUNT(),"a")
     if f then
       f:write(line .. "\n")
       f:close()
@@ -301,12 +312,13 @@ local function write_pets()
       PETS_EMPTY = true
       PETS_LAST = ""
       KN_T, KN_B, KN_S = 0, 0, 0
+      KN_F = {}
       pcall(function()
-        local f = io.open(F_PETS, "w")
+        local f = io.open(F_PETS(),"w")
         if f then
           f:close()
         end
-        local g = io.open(F_KN, "w")
+        local g = io.open(F_KN(),"w")
         if g then
           g:close()
         end
@@ -334,6 +346,7 @@ local function write_pets()
     local nAll, nHud, nWild, nNoview, nOwner, nNorect, nFmt = 0, 0, 0, 0, 0, 0, 0
     local first, firstErr
     KN_T, KN_B, KN_S = 0, 0, 0
+    KN_F = {}
     for _, npc in pairs(npcs) do
       if type(npc) == "table" then
         nAll = nAll + 1
@@ -345,9 +358,29 @@ local function write_pets()
           if cfg then
             local sd = npc.serverData
             local bi = sd and sd.npc_bonus_info
-            if tdtChess and cfg.traverse_data_type == tdtChess or bi and bi.chess_emotion_id ~= nil then
+            -- [S6] 奇遇载体=活动道具NPC(名字含冰淇淋, 如 S6冰淇淋-莓果); 旧骑士判据(S5)保留兼容
+            local is_enc = false
+            if tdtChess and cfg.traverse_data_type == tdtChess then
+              is_enc = true
+            end
+            if not is_enc and bi and bi.chess_emotion_id ~= nil then
+              is_enc = true
+            end
+            if not is_enc then
+              local encnm = sd and sd.base and sd.base.name
+              if type(encnm) == "string" and nil ~= encnm:find("冰淇淋", 1, true) then
+                is_enc = true
+              end
+            end
+            if is_enc then
               local ss = tonumber(sd and sd.misc_info and sd.misc_info.size_scale) or 0
               KN_T = KN_T + 1
+              do
+                local encnm2 = sd and sd.base and sd.base.name or ""
+                local dash2 = tostring(encnm2):reverse():find("-", 1, true)
+local fl = dash2 and tostring(encnm2):sub(#tostring(encnm2) - dash2 + 2) or "?"
+                KN_F[fl] = (KN_F[fl] or 0) + 1
+              end
               pcall(function()
                 local vo = npc.viewObj
                 local lp = vo and type(vo) ~= "boolean" and vo.K2_GetActorLocation and vo:K2_GetActorLocation() or npc.landPos
@@ -517,7 +550,7 @@ local function write_pets()
     local body = table.concat(parts, "\n")
     if body ~= PETS_LAST then
       PETS_LAST = body
-      local f = io.open(F_PETS, "w")
+      local f = io.open(F_PETS(),"w")
       if f then
         f:write(body)
         if #parts > 0 then
@@ -547,7 +580,7 @@ local function write_people()
       PEOPLE_EMPTY = true
       PEOPLE_LAST = ""
       pcall(function()
-        local f = io.open(F_PEOPLE, "w")
+        local f = io.open(F_PEOPLE(),"w")
         if f then
           f:close()
         end
@@ -608,7 +641,7 @@ local function write_people()
     local body = table.concat(parts, "\n")
     if body ~= PEOPLE_LAST then
       PEOPLE_LAST = body
-      local f = io.open(F_PEOPLE, "w")
+      local f = io.open(F_PEOPLE(),"w")
       if f then
         f:write(body)
         f:close()
@@ -691,7 +724,7 @@ local function write_me()
     local body = chat_clean(sdb.name) .. "\t" .. tostring(uin) .. "\t" .. tostring(team) .. "\t" .. (holding and 1 or 0) .. "\t" .. tostring(owner)
     if body ~= ME_LAST then
       ME_LAST = body
-      local f = io.open(F_ME, "w")
+      local f = io.open(F_ME(),"w")
       if f then
         f:write(body)
         f:close()
@@ -765,7 +798,7 @@ end
 
 local function write_dice()
   pcall(function()
-    local f = io.open(F_DICE, "w")
+    local f = io.open(F_DICE(),"w")
     if not f then
       return
     end
@@ -789,7 +822,7 @@ end
 
 local function load_dice()
   pcall(function()
-    local f = io.open(F_DICE, "r")
+    local f = io.open(F_DICE(),"r")
     if not f then
       return
     end
@@ -955,7 +988,7 @@ end
 
 local function check_reset(api)
   local ok, body = pcall(function()
-    local f = io.open(F_SIG, "r")
+    local f = io.open(F_SIG(),"r")
     if not f then
       return nil
     end
@@ -982,9 +1015,9 @@ local function check_reset(api)
   DICE_DIRTY = true
   pcall(function()
     if os.remove then
-      os.remove(F_SIG)
+      os.remove(F_SIG())
     else
-      local f = io.open(F_SIG, "w")
+      local f = io.open(F_SIG(),"w")
       if f then
         f:write("done")
         f:close()
