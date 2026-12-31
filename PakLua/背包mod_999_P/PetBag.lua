@@ -1,4 +1,3 @@
--- [恢复说明] 本文件由 bank/背包mod_999_P 内嵌字节码反编译得到(unluac), 逻辑与发布版一致; 原始注释无法恢复.
 local M = {}
 
 function M.init(api)
@@ -10,15 +9,18 @@ function M.init(api)
     return true
   end
   local HOME = "table" == type(os) and type(os.getenv) == "function" and os.getenv("USERPROFILE") or "C:/Users/WindH"
-  local DIR = HOME .. "/Desktop/rocomods/petbag"
-  local SNAP_PATH = DIR .. "/pets_full.json"
-  local CMD_PATH = DIR .. "/release_cmd.json"
-  local RES_PATH = DIR .. "/release_result.json"
-  local AUTO_PATH = DIR .. "/auto_rules.json"
-  local LOG_PATH = DIR .. "/release_log.txt"
+  -- [多开v2] 路径函数化: 动态求值跟随 _G.ROCO_BASE (登录前=共享旧树兜底)
+  local function DIR()
+    return (_G.ROCO_BASE or HOME .. "/Desktop/rocomods") .. "/petbag"
+  end
+  local function SNAP_PATH() return DIR() .. "/pets_full.json" end
+  local function CMD_PATH() return DIR() .. "/release_cmd.json" end
+  local function RES_PATH() return DIR() .. "/release_result.json" end
+  local function AUTO_PATH() return DIR() .. "/auto_rules.json" end
+  local function LOG_PATH() return DIR() .. "/release_log.txt" end
   
   local function log_line(s)
-    local okf, f = pcall(io.open, LOG_PATH, "a")
+    local okf, f = pcall(io.open, LOG_PATH(),"a")
     if okf and f then
       f:write(os.date("%Y-%m-%d %H:%M:%S ") .. s .. "\n")
       f:close()
@@ -387,7 +389,7 @@ function M.init(api)
     if not okj or type(s) ~= "string" then
       return
     end
-    local okf, f = pcall(io.open, SNAP_PATH, "w")
+    local okf, f = pcall(io.open, SNAP_PATH(),"w")
     if okf and f then
       f:write(s)
       f:close()
@@ -400,7 +402,7 @@ function M.init(api)
     t = t or {}
     local okj, s = pcall(rapidjson.encode, t)
     if okj and type(s) == "string" then
-      local okf, f = pcall(io.open, RES_PATH, "w")
+      local okf, f = pcall(io.open, RES_PATH(),"w")
       if okf and f then
         f:write(s)
         f:close()
@@ -528,7 +530,7 @@ function M.init(api)
   end
   
   local function load_auto_rules()
-    local okf, f = pcall(io.open, AUTO_PATH, "r")
+    local okf, f = pcall(io.open, AUTO_PATH(),"r")
     if not okf or not f then
       if "" ~= auto_sig then
         auto_sig = ""
@@ -714,6 +716,7 @@ function M.init(api)
     if #sent > 0 then
       show_tip(string.format("\229\174\185\233\135\143\232\135\170\229\138\168\230\148\190\231\148\159: %d\229\143\170\229\183\178\230\143\144\228\186\164%s", #sent, mm_hooked and pd_hooked and "(\229\165\150\229\138\177\231\170\151\229\183\178\233\157\153\233\187\152)" or ""))
       write_snapshot(0)
+      snap_extra = { os.clock() + 2, os.clock() + 5 }  -- [同步加速] 服务器确认移除后补拍(网页背包即时)
     end
     auto_next_at = os.clock() + 2 + math.random() * 3
   end
@@ -827,14 +830,31 @@ function M.init(api)
       beacon(tag .. " \230\151\160\229\143\175\230\148\190(\232\183\179\232\191\135" .. #skip .. "), \232\175\166\232\167\129release_log.txt", true)
     end
     write_snapshot(0)
+    if #sent > 0 then
+      snap_extra = { os.clock() + 2, os.clock() + 5 }
+    end
   end
   
   local snap_at = 0
   local cmd_at = 0
+  local snap_extra = nil  -- [同步加速] 放生后补拍快照时间点
   
   local function tick()
+    if snap_extra then
+      local t = os.clock()
+      local keep = nil
+      for _, x in ipairs(snap_extra) do
+        if x <= t then
+          pcall(write_snapshot, 200)
+        else
+          keep = keep or {}
+          keep[#keep + 1] = x
+        end
+      end
+      snap_extra = keep
+    end
     if os.clock() > snap_at then
-      snap_at = os.clock() + 10
+      snap_at = os.clock() + 3
       pcall(write_snapshot, 200)
       pcall(load_auto_rules)
       pcall(auto_check, last_snap)
@@ -842,7 +862,7 @@ function M.init(api)
     if os.clock() > cmd_at then
       cmd_at = os.clock() + 1
       pcall(function()
-        local okf, f = pcall(io.open, CMD_PATH, "r")
+        local okf, f = pcall(io.open, CMD_PATH(),"r")
         if okf and f then
           local s = f:read("*a") or ""
           f:close()
@@ -861,7 +881,7 @@ function M.init(api)
   
   EXT.ticks[#EXT.ticks + 1] = tick
   pcall(write_snapshot, 400)
-  beacon(string.format("PetBag v2 installed (\229\191\171\231\133\16710s; \230\148\190\231\148\1591s\232\189\174\232\175\162; \229\174\185\233\135\143\232\135\170\229\138\168\230\148\190\231\148\159%s; \229\188\130\232\137\178/\231\130\171\229\189\169/\230\148\182\232\151\143/\233\148\129\231\155\146\231\161\172\230\139\166%s)", okrj and "\229\188\128" or "\232\167\132\229\136\153\230\150\135\228\187\182\231\188\186", okrj and "" or ", rapidjson\231\188\186\229\164\177"), true)
+  beacon(string.format("PetBag v2 installed (\229\191\171\231\133\1673s; \230\148\190\231\148\1591s\232\189\174\232\175\162; \229\174\185\233\135\143\232\135\170\229\138\168\230\148\190\231\148\159%s; \229\188\130\232\137\178/\231\130\171\229\189\169/\230\148\182\232\151\143/\233\148\129\231\155\146\231\161\172\230\139\166%s)", okrj and "\229\188\128" or "\232\167\132\229\136\153\230\150\135\228\187\182\231\188\186", okrj and "" or ", rapidjson\231\188\186\229\164\177"), true)
   return true
 end
 

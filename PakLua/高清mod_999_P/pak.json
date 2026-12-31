@@ -1,0 +1,5 @@
+{
+  "pak": "高清mod_999_P.pak",
+  "mod_id": "fadeoff",
+  "main": {"file": "FadeComponent.lua", "inner": "NRC/Content/ScriptC/NewRoco/Modules/Core/Scene/Component/Fade/FadeComponent.luac"}
+}
