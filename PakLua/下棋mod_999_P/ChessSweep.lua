@@ -467,6 +467,7 @@ function M.init(api)
             old_base = d.old_base_conf_id,
             base = d.base_conf_id
           }
+          ST.flags_late = true -- [S7.7] 事件已落flags; 若pawn兜底已抢先分类, step_battle复判
           beacon(string.format("CS \229\163\179\231\160\180!(\229\140\133\233\146\169\229\173\144) type=%s shiny=%s fantastic=%s nightmare=%s mix=%s old=%s->%s", tostring(pf.type), tostring(d.is_shiny), tostring(d.is_fantastic), tostring(d.is_nightmare), tostring(d.is_mixblood), tostring(d.old_base_conf_id), tostring(d.base_conf_id)), true)
         end
       end
@@ -538,6 +539,7 @@ function M.init(api)
             old_base = d.old_base_conf_id,
             base = d.base_conf_id
           }
+          ST.flags_late = true -- [S7.7] 事件已落flags; 若pawn兜底已抢先分类, step_battle复判
           beacon(string.format("CS \229\163\179\231\160\180!(\231\177\187\233\146\169\229\173\144) shiny=%s fantastic=%s nightmare=%s mix=%s old=%s->%s", tostring(d.is_shiny), tostring(d.is_fantastic), tostring(d.is_nightmare), tostring(d.is_mixblood), tostring(d.old_base_conf_id), tostring(d.base_conf_id)), true)
         end
       end)
@@ -1852,6 +1854,10 @@ function M.init(api)
       ST.last_enemy_base = nil
       ST.s6_base0 = nil
       ST.s6_break_at = nil
+      ST.s6_pen_deadline = nil
+      ST.s6_pen_fb = nil
+      ST.s6_settle_cap = nil
+      ST.s6_rechk_at = nil
       ST.s6_shell_thr = nil
       ST.s6_shell_kind = nil
       ST.stat_dumped = false
@@ -1861,6 +1867,8 @@ function M.init(api)
       ST.flee_direct = nil
       ST.kill_direct = nil
       ST.act_tag = nil
+      ST.flags_late = nil
+      ST.flags_pawn = nil
       if not dsb_hook_done then
         dsb_hook_done = hook_dsb_player()
       end
@@ -1889,8 +1897,134 @@ function M.init(api)
     end
   end
   
+  -- [S7.9] 壳base→{n=已分类场数, ev=壳破事件到场数} (会话级; 1-2日志实锤9010
+  -- 美好壳38场战斗事件0次触发=该类壳不发dice_shield_break, 每场白等10s兜底)
+  local PEN_EV = {}
+
+  -- [S7.11+S7.12 1-2用户] 形态判读抽取(合成与复读共用). 读pawn的mt/血脉/真阈/原始名.
+  -- 判据口径(1-2用户定稿): mt位=唯一异色判据 — 游戏头顶异色标/网页当前战斗面板
+  -- 同源同判据(mt&1), 面板能认出=mt有位; 血脉/壳型=游戏机制级, 无误报可能.
+  -- 真阈只作观测打印不入判据(S7.10兜底撤销: 阈≠250→特殊会误报普通, 1-2用户明令
+  -- 误报不被允许; 12-31的误报投诉也正源于此).
+  -- 破壳后pawn分批同步: mt位可迟到1~10s(旧版+2s一锤定音读mt=0误杀烈钻鸟实锤),
+  -- 原始名含"记忆"=壳态名未翻正=数据未定(用户口径: 破壳前叫XX的记忆, 翻正=正常名,
+  -- 翻正与mt同批) → 合成前必须等名字翻正.
+  local function derive_form(verbose)
+    local en = enemy_nature()
+    if not (en and en.base) then
+      return nil
+    end
+    local blood = nil
+    local mtv = 0
+    local ci_thr = 250
+    local shiny = false
+    local rn = nil
+    for _, pet in ipairs(enemy_pets()) do
+      try(function()
+        local pi = pet.card.petInfo
+        local bc = pi and pi.battle_common_pet_info
+        if bc then
+          blood = bc.blood_id or blood
+          mtv = tonumber(bc.mutation_type) or 0
+          if bc.name and "" ~= tostring(bc.name) then
+            rn = tostring(bc.name)
+          end
+          local bi2 = pi.battle_inside_pet_info
+          ci_thr = tonumber(bi2 and bi2.catch_info and bi2.catch_info.threshold) or tonumber(bi2 and bi2.catch_info and bi2.catch_info.initial_threshold) or 250
+          if type(bi2) == "table" and bi2.name and "" ~= tostring(bi2.name) then
+            rn = tostring(bi2.name)
+          end
+          for k, vv in pairs(bc) do
+            local kl = tostring(k):lower()
+            if kl:find("shin", 1, true) and vv then
+              shiny = true
+            end
+          end
+          local bi = pi.battle_inside_pet_info
+          if type(bi) == "table" then
+            for k, vv in pairs(bi) do
+              local kl = tostring(k):lower()
+              if kl:find("shin", 1, true) and vv then
+                shiny = true
+              end
+            end
+          end
+        end
+      end)
+      break
+    end
+    -- [S6.8] 形态=mt位+血脉: sy=mt&1 | fq=blood24 | np=blood23或mt&(4|32|128)
+    -- | ch=mt&2 | gl=mt&8 (破壳pawn的blood_id常为nil, mt位是主要信号)
+    local k256 = mtv % 256
+    if 0 ~= k256 & 1 then
+      shiny = true
+    end
+    local is_nm = false
+    local is_fant = false
+    local PBT = _G.Enum and _G.Enum.PetBloodType or nil
+    if blood ~= nil and PBT and nil ~= PBT.PBT_NIGHTMARE and blood == PBT.PBT_NIGHTMARE then
+      is_nm = true
+      if verbose then
+        beacon("CS S6血脉: 梦魇 → 污染槽(wr)", true)
+      end
+    end
+    if blood == 24 then
+      is_fant = true
+      if verbose then
+        beacon("CS S6血脉: 奇异血脉(24) → 奇异槽(qs)", true)
+      end
+    end
+    if blood == 23 or 0 ~= k256 & 4 or 0 ~= k256 & 32 or 0 ~= k256 & 128 then
+      is_nm = true
+      if verbose then
+        beacon("CS S6形态: 污染(mt=" .. mtv .. " blood=" .. tostring(blood) .. ") → 污染槽(wr)", true)
+      end
+    end
+    if not (shiny or is_nm or is_fant) and (0 ~= k256 & 2 or 0 ~= k256 & 8) then
+      is_fant = true
+      if verbose then
+        beacon("CS S6形态: 混乱/琉璃(mt=" .. mtv .. ") → 奇异槽(qs)", true)
+      end
+    end
+    -- [S7.2] 壳类型主判据: 酸涩=必定污染, 奇妙=必定奇异 (游戏机制级, 无误报)
+    -- [S7.12] 真阈不入判据(撤销S7.10兜底, 误报禁止); 仅随S6分类beacon观测打印
+    if ST.s6_shell_kind == "wr" then
+      is_nm = true
+      if verbose then
+        beacon("CS S6壳型: 酸涩的记忆 → 必定污染 → 污染槽(wr)", true)
+      end
+    elseif ST.s6_shell_kind == "qs" then
+      is_fant = true
+      if verbose then
+        beacon("CS S6壳型: 奇妙的记忆 → 必定奇异 → 奇异槽(qs)", true)
+      end
+    end
+    return {
+      ok = true,
+      base = en.base,
+      shiny = shiny,
+      fantastic = is_fant,
+      nightmare = is_nm,
+      mixblood = false,
+      blood_raw = blood,
+      mt = mtv,
+      thr = ci_thr,
+      raw_name = rn,
+      settled = rn == nil or nil == tostring(rn):find("记忆", 1, true)
+    }
+  end
+
   local function step_battle()
     if not in_battle() then
+      -- [S7.9] 出战时归档本场的壳base事件到达情况(喂自适应等待)
+      if ST.s6_base0 and ST.s6_break_at and ST.flags and ST.flags.ok then
+        local ev = PEN_EV[ST.s6_base0] or { n = 0, ev = 0 }
+        ev.n = ev.n + 1
+        if not ST.flags_pawn then
+          ev.ev = ev.ev + 1
+        end
+        PEN_EV[ST.s6_base0] = ev
+      end
       local f = ST.flags
       beacon(string.format("CS \229\135\186\230\136\152: phase=%s flags=%s", tostring(ST.bphase), f and f.ok and string.format("s=%s/f=%s/n=%s", tostring(f.shiny), tostring(f.fantastic), tostring(f.nightmare)) or "\230\151\160"))
       enter("SETTLE")
@@ -1911,6 +2045,43 @@ function M.init(api)
       dump_enemy_stats("\231\160\180\229\144\1422.5s")
       dump_own_stats("\231\160\180\229\144\142")
       ST.cur_nature = enemy_nature() or ST.cur_nature
+    end
+    -- [S7.7 1-1] 壳破事件迟到复判: pawn兜底(flags_pawn标记)已抢先分类(KILL/CATCH)之后
+    -- 壳破事件才到, 且事件带特殊形态标记 → 立即改道退出战斗保护(事件=服务器权威,
+    -- pawn侧mt&1实测会漏美好壳真异色; 平A直杀需数秒, 复判时通常还活着 → 逃跑保住).
+    -- 事件自己触发的分类(flags_pawn=nil)不走这里, 免得推翻事件的正当路由.
+    if ST.flags_late and ST.flags and ST.flags.ok and ST.flags_pawn
+        and ("KILL" == ST.bphase or "CATCH" == ST.bphase) then
+      ST.flags_late = nil
+      ST.flags_pawn = nil
+      local fl = ST.flags
+      if fl.shiny or fl.fantastic or fl.nightmare or fl.mixblood then
+        local actor = actor_of(ST.target)
+        ST.bphase = "FLEE"
+        ST.act_tag = fl.shiny and "异色" or fl.fantastic and "奇异"
+            or fl.nightmare and "污染" or "混血"
+        ST.skipped[actor] = "shiny"
+        ST.shiny_ids[#ST.shiny_ids + 1] = actor
+        beacon("CS 壳破事件迟到复判: pawn分类漏判, 事件标记" .. tostring(ST.act_tag) .. " → 改道退出保护", true)
+        show_tip("壳破复判: " .. tostring(ST.act_tag) .. " → 退出战斗保护")
+      end
+    end
+    -- [S7.11 1-2用户] pawn迟同步复读: 破壳后pawn分批同步(真阈出生即到, mt位可迟到
+    -- 1~10s — 同源判据的网页战斗面板晚刷新=异色, 旧版+2s早读=普通误杀烈钻鸟实锤),
+    -- pawn兜底已判普通并开打期间每秒复读形态位, 出现即走迟到复判网改道保护
+    if ST.flags_pawn and ("KILL" == ST.bphase or "CATCH" == ST.bphase)
+        and os.clock() > (ST.s6_rechk_at or 0) then
+      ST.s6_rechk_at = os.clock() + 1.0
+      local nf = derive_form(false)
+      if nf and (nf.shiny or nf.fantastic or nf.nightmare or nf.mixblood) then
+        local old = ST.flags
+        if not (old and old.ok and (old.shiny or old.fantastic or old.nightmare or old.mixblood)) then
+          ST.flags = nf -- flags_pawn保持true → 下方迟到复判网翻FLEE
+          ST.flags_late = true
+          beacon("CS S6复读: 形态位迟同步(" .. tostring(nf.shiny and "异色" or nf.fantastic and "奇异" or "污染") .. " mt=" .. tostring(nf.mt) .. " 真阈=" .. tostring(nf.thr) .. " 名=" .. tostring(nf.raw_name) .. ") → 改道保护", true)
+          show_tip("复读发现特殊形态 → 退出保护")
+        end
+      end
     end
     if ST.bphase ~= "FLEE" and os.clock() - ST.t_enter > 1.0 and own_dead() then
       local actor = actor_of(ST.target)
@@ -1980,87 +2151,47 @@ function M.init(api)
         local broke = cur_base and ST.s6_base0 and cur_base ~= ST.s6_base0
         if broke and not ST.s6_break_at then
           ST.s6_break_at = os.clock() + 2.0
-          beacon("CS \231\160\179\231\160\180(base " .. tostring(ST.s6_base0) .. "→" .. tostring(cur_base) .. ") \233\153\143\229\190\1332s\231\168\179\229\174\154", true)
+          -- [S7.7 1-1] 破壳后先等壳破事件(dice_shield_break.is_shiny=服务器权威形态标记);
+          -- 1-1用户报: 事件迟到>2s时pawn侧(mt&1)已抢先分类成普通→真异色被打死(网页
+          -- 壳破beacon却=异色). 事件未到不合成flags(现最短期限见S7.13).
+          -- [S7.8 1-1用户] 破壳后真身已暴露, 继续攻击=可能在复判前打死且无法挽回
+          -- → shell_wait停手: 事件到/超时分类前对真身零攻击
+          -- [S7.13 1-2用户"破壳后有点慢"] 最早期限缩到1s: 事件76场0发, 名字门实测
+          -- 原始名恒nil(pawn不存壳态名, 显示名=base派生, 破壳瞬间已翻正) → 2s纯拖延;
+          -- 迟同步由每秒复读网兜(mt到货1s内改道保护), 分类提前不会漏
+          ST.s6_pen_deadline = os.clock() + 1.0
+          ST.s6_settle_cap = os.clock() + 20.0 -- [S7.12] 名字翻正等待硬上限(防未来字段变化)
+          ST.shell_wait = true
+          beacon("CS 破壳(base " .. tostring(ST.s6_base0) .. "→" .. tostring(cur_base) .. ") 停手待读取(真身零攻击)", true)
         end
         local ready = false
-        if broke and ST.s6_break_at and os.clock() > ST.s6_break_at then
-          ready = true
+        if broke and ST.s6_break_at then
+          -- [S7.7] 壳破事件(flags.ok)一到即由下方flags.ok分类段处理(不走这里)
+          -- [S7.12 1-2用户指令] 名字翻正门: 过最早期限后还需原始名翻正(不含"记忆")
+          -- 才合成分类 — 翻正与mt位同批同步, 未翻正时读mt=读旧值=漏报; 停手期间
+          -- 零攻击, 等待无损伤; 名字字段若迟迟不翻正, s6_settle_cap(20s)硬上限兜底,
+          -- 之后仍有每秒复读网保底(mt晚到照样改道保护)
+          local past = os.clock() > (ST.s6_pen_deadline or 0)
+          local capped = os.clock() > (ST.s6_settle_cap or 0)
+          if past and not capped then
+            local nf0 = derive_form(false)
+            if nf0 and nf0.settled then
+              ready = true
+            end
+          elseif capped then
+            ready = true
+          end
+          if ready and not ST.s6_pen_fb then
+            ST.s6_pen_fb = true
+            ST.shell_wait = nil -- 分类时点: 恢复攻击交由分类结果驱动
+            beacon("CS S6: 读取就绪" .. (capped and "(名字等待超时)" or "") .. " → pawn分类", true)
+          end
         elseif not broke and ST.s6_base0 and os.clock() - ST.t_enter > 12 then
           ready = true
           beacon("CS S6: 12s\230\156\170\231\160\179\231\160\180 \226\134\146 \230\140\137\230\151\179\230\151\160\229\163\179\229\164\132\231\144\134", true)
         end
-        local en = ready and enemy_nature() or nil
-        if en and en.base then
-          local blood = nil
-          local mtv = 0
-          local ci_thr = 250
-          local shiny = false
-          for _, pet in ipairs(enemy_pets()) do
-            try(function()
-              local pi = pet.card.petInfo
-              local bc = pi and pi.battle_common_pet_info
-              if bc then
-                blood = bc.blood_id or blood
-                mtv = tonumber(bc.mutation_type) or 0
-                local bi2 = pi.battle_inside_pet_info
-                ci_thr = tonumber(bi2 and bi2.catch_info and bi2.catch_info.threshold) or tonumber(bi2 and bi2.catch_info and bi2.catch_info.initial_threshold) or 250
-                for k, vv in pairs(bc) do
-                  local kl = tostring(k):lower()
-                  if kl:find("shin", 1, true) and vv then
-                    shiny = true
-                  end
-                end
-                local bi = pi.battle_inside_pet_info
-                if type(bi) == "table" then
-                  for k, vv in pairs(bi) do
-                    local kl = tostring(k):lower()
-                    if kl:find("shin", 1, true) and vv then
-                      shiny = true
-                    end
-                  end
-                end
-              end
-            end)
-            break
-          end
-          -- [S6.8] 形态=mt位+血脉, 与 web cap 分类同口径:
-          -- sy=mt&1 | fq=blood24 | np=blood23 或 mt&(4|32|128) | ch=mt&2 | gl=mt&8
-          -- (实测: 破壳 pawn 的 blood_id 常为 nil, mt 位是主要信号)
-          local k256 = mtv % 256
-          if 0 ~= k256 & 1 then
-            shiny = true
-          end
-          local is_nm = false
-          local is_fant = false
-          local PBT = _G.Enum and _G.Enum.PetBloodType or nil
-          if blood ~= nil and PBT and nil ~= PBT.PBT_NIGHTMARE and blood == PBT.PBT_NIGHTMARE then
-            is_nm = true
-            beacon("CS S6血脉: 梦魇 → 污染槽(wr)", true)
-          end
-          if blood == 24 then
-            is_fant = true
-            beacon("CS S6血脉: 奇异血脉(24) → 奇异槽(qs)", true)
-          end
-          if blood == 23 or 0 ~= k256 & 4 or 0 ~= k256 & 32 or 0 ~= k256 & 128 then
-            is_nm = true
-            beacon("CS S6形态: 污染(mt=" .. mtv .. " blood=" .. tostring(blood) .. ") → 污染槽(wr)", true)
-          end
-          if not (shiny or is_nm or is_fant) and (0 ~= k256 & 2 or 0 ~= k256 & 8) then
-            is_fant = true
-            beacon("CS S6形态: 混乱/琉璃(mt=" .. mtv .. ") → 奇异槽(qs)", true)
-          end
-          -- [S7.1退役 12-31] 阈值判据删除: 实测 catch_info.threshold=1000 是美好壳
-          -- "壳容器"属性 (入战壳base=9010与破壳真身base=300xxx读到恒等), 不是个体形态
-          -- 信号 → 美好壳内每个个体恒判"异常"→普通个体被抢路由到act_ys, 配置的
-          -- "普通打死"失效。真异色走mt&1位(前段已判), 壳型走S7.2主判据。
-          -- [S7.2] 壳类型主判据 (优先级最高, 用户提供机制): 酸涩=必定污染, 奇妙=必定奇异
-          if ST.s6_shell_kind == "wr" then
-            is_nm = true
-            beacon("CS S6壳型: 酸涩的记忆 → 必定污染 → 污染槽(wr)", true)
-          elseif ST.s6_shell_kind == "qs" then
-            is_fant = true
-            beacon("CS S6壳型: 奇妙的记忆 → 必定奇异 → 奇异槽(qs)", true)
-          end
+        local nf = ready and derive_form(true) or nil
+        if nf then
           -- [S6.9] pawn 字段探查: 一次性记录真身 pawn 的可用标志键(找奇异/异色的 pawn 侧信号)
           do
             local seen_keys = {}
@@ -2094,15 +2225,9 @@ function M.init(api)
             table.sort(ks)
             beacon("CS S6pawn字段: " .. table.concat(ks, " "))
           end
-          ST.flags = {
-            ok = true,
-            shiny = shiny,
-            fantastic = is_fant,
-            nightmare = is_nm,
-            mixblood = false,
-            blood_raw = blood
-          }
-          beacon(string.format("CS S6分类: base=%s blood=%s mt=%s nm=%s fant=%s shiny=%s 壳阈=%s 真阈=%s", tostring(en.base), tostring(blood), tostring(mtv), tostring(is_nm), tostring(is_fant), tostring(shiny), tostring(ST.s6_shell_thr), tostring(ci_thr)), true)
+          ST.flags = nf
+          ST.flags_pawn = true -- [S7.7] 当前分类=pawn合成; 壳破事件迟到复判的门(事件钩子不清它)
+          beacon(string.format("CS S6分类: base=%s blood=%s mt=%s nm=%s fant=%s shiny=%s 壳阈=%s 真阈=%s 名=%s%s", tostring(nf.base), tostring(nf.blood_raw), tostring(nf.mt), tostring(nf.nightmare), tostring(nf.fantastic), tostring(nf.shiny), tostring(ST.s6_shell_thr), tostring(nf.thr), tostring(nf.raw_name), nf.settled and "" or "(名字未翻正)"))
         end
       end
       if ST.flags and ST.flags.ok then
@@ -2154,7 +2279,9 @@ function M.init(api)
           else
             ST.skipped[actor] = "shiny"
           end
-          if not direct_fled then
+          -- [S7.9] 异色直接退出也登记(1-2日志实锤: 直杀退出只标fled不进shiny_ids,
+          -- 完成汇总"异色0"漏计); 奇异/污染的直接退出不计入异色数
+          if not direct_fled or "异色" == ST.act_tag then
             ST.shiny_ids[#ST.shiny_ids + 1] = actor
           end
           ST.reserve_hit_txt = nil
@@ -2216,7 +2343,9 @@ function M.init(api)
         -- [S6.5] 破壳检测已前移到 flags 合成段; 等壳期间保持攻击(落到底部 press_skill)
       end
     end
-    if ST.shell_wait then
+    -- [S7.8] 停手门只在SHELL等待期生效; bphase已变(own_dead/迟到复判→FLEE)必须
+    -- 放行到底部支, 否则do_escape被挡=死锁到战斗超时
+    if ST.shell_wait and "SHELL" == ST.bphase then
       ST.next_act = os.clock() + 0.35
       return
     end
@@ -2318,7 +2447,16 @@ function M.init(api)
   end
   
   local function cs_start()
-    ST.skipped = {}
+    -- [S7.9] 跳过表保留特殊形态项(异色/预留/性格/范围外/非奇遇), 只清可重试项
+    -- (超时/己方死亡): 网页轮询重启不清历史 — 1-2日志实锤重启后同actor异色被
+    -- 重新进战(打壳→停手→退出→完成→重启 无限循环)
+    local keep = {}
+    for a, v in pairs(ST.skipped or {}) do
+      if "timeout" ~= v and "owndead" ~= v then
+        keep[a] = v
+      end
+    end
+    ST.skipped = keep
     ST.shiny_ids = {}
     ST.battles = 0
     ST.nature_skipped = 0

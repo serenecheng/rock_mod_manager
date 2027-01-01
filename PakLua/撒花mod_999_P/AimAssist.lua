@@ -490,6 +490,16 @@ local CLEAN_FRD_AT = 0           -- 好友污染精灵log节流(10s, 避免每30
 local CLEAN_DIE_AT = 0           -- v50.35: CS=5全灭检测门(进战+10s起查, 2s一轮; 防初期team空假true)
 local CLEAN_USED = {}            -- v48.6: 战败宠gid集合(出场战斗被打死→标记, 本轮跳过; ←重启清空)
 local CLEAN_FAIL = {}            -- v48.8: 不可清理污染精灵集合(SubmitBattle被拒=疑似好友, 扫描永跳; ←重启清空)
+-- v55.1(1-1用户: "穿透开关是全局的 没有随着自瞄而启动; 自动清理污染时需要关掉
+--   不然球会穿透精灵"): 穿透生效门. 旧版PENETRATE在OnThrow钩子对**所有**球(含
+--   纯手动)关碰撞, 但代触发命中只认AIM_LOCK_TARGET(仅自瞄的GetAutoHoming包装
+--   会赋值) → 自瞄全关时=碰撞关了又没人代触发=球直挺挺穿过精灵一个不中.
+--   收紧为: 配置penetrate=1 且 自动化在跑(自瞄ENABLED或自动丢球AUTO_ENABLED,
+--   ←同切) 且 清理子机不在进行中(CLEAN_MODE: 清理期间穿透整体挂起, 手动球恢复
+--   官方物理). 清理宠球自身的零碰撞homing配方在发射分支里先判CLEAN_MODE, 不经此门.
+local function pen_on()
+  return PENETRATE and (ENABLED or AUTO_ENABLED) and not CLEAN_MODE
+end
 -- v48.1(用户指令): 默认出战宠=迪莫家族(列表按此序找, 精确匹配优先)
 -- v48.2(用户纠): 选宠=按123456(E只=切丢球模式), 123456选中的宠若是迪莫家族直接用
 -- v48.6(用户指令): 罗隐优先于迪莫家族; 战败宠打CLEAN_USED标记, 本轮←重启前跳过
@@ -1130,6 +1140,9 @@ end
 
 -- v55: 视线检测 — 玩家→目标 可见性trace, 被障碍物挡住的目标跳过 (12-31用户报"自瞄有时被障碍物挡住")
 local function los_blocked(from, npc, p)
+    -- v55.2: 只看PENETRATE(=v55原始口径). 不随v55.1的清理挂起走: 视线过滤是
+    -- 选目标策略, 与球物理无关; 且trace支在PENETRATE缺省开下从未实际跑过
+    -- (恒短路), 清理窗口首次激活=拿生产场当实验场, 不冒险.
     if PENETRATE then
       return false -- 穿透开启时球可穿过障碍, 无需视线过滤
     end
@@ -1470,20 +1483,23 @@ local function hook_throwcls(api, cls)
         end)
       end
       if preBallVo then
-        -- MOD_UNTIL 窗口内=mod 自动派发, 否则=玩家手动丢(见发包标注逻辑)
-        local isAuto = (MOD_UNTIL and NOW <= MOD_UNTIL) and true or false
+        -- v55.2(1-1用户报"穿透功能失效了"): 此钩子只收官方OnThrow的球=v50.6实证
+        -- mod自动球从不走这条链 → 这里恒为手动球. 旧MOD_UNTIL窗口标注把自动丢球
+        -- 后10s内的手动球全标成"自动" → fp.src=="手动"的穿透代触发永不命中
+        -- (自动连续丢时窗口几乎永续=穿透整体失效实锤). 标注一律"手动".
         FLY_PROBE = { id = (FLY_PROBE and FLY_PROBE.id or 0) + 1,
                       frames = 0, tgtZ = 0, ended = false, vo = preBallVo,
-                      src = isAuto and "自动" or "手动" }
-        if PENETRATE then
+                      src = "手动" }
+        if pen_on() then
           pcall(function()
             local v2 = preBallVo.viewObj or preBallVo
             v2:SetActorEnableCollision(false)  -- 清理必中同款: 作用于viewObj, 飞行途中碰撞全关(穿树/穿云/穿战斗场景)
+            FLY_PROBE.pendis = true -- v55.1: 本球确实关过碰撞, 飞行结束按此恢复(防中途切开关漏恢复)
             aim_log("穿透: 已关碰撞 vo=" .. tostring(v2:GetName()) .. " viewObj=" .. tostring(preBallVo.viewObj ~= nil))
           end)
         end
         aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s%s)",
-            FLY_PROBE.id, FLY_PROBE.src, PENETRATE and "/穿透" or ""))
+            FLY_PROBE.id, FLY_PROBE.src, pen_on() and "/穿透" or ""))
       end
     end)
     beacon(string.format("AIM throw: GetAutoHoming被调%d次 (isLocal=%s buff=%s)",
@@ -2575,7 +2591,7 @@ function M.init(api)
       if okP and bp then
         -- v55 穿透命中代触发(手动流): 球碰撞全关→官方overlap不会触发→球近目标160cm
         --   时代触发StartCatchPet(自动捕捉流同款, 官方BP命中支路径)
-        if fp.src == "手动" and PENETRATE and not fp.hit_sent and AIM_LOCK_TARGET
+        if fp.src == "手动" and pen_on() and not fp.hit_sent and AIM_LOCK_TARGET
             and not AIM_LOCK_TARGET.isDestroy and AIM_LOCK_TARGET.viewObj then
           local okd, dHit = pcall(function()
             local KM = _G.UE4.UKismetMathLibrary
@@ -2613,7 +2629,7 @@ function M.init(api)
         else fp.still = 0 end
         if gone or fp.frames >= 90 or (fp.still or 0) >= 6 then
           fp.ended = true
-          if PENETRATE then
+          if fp.pendis then
             pcall(function()
               local v2 = vo.viewObj or vo
               if _G.UE.UObject.IsValid(v2) then
@@ -3637,10 +3653,11 @@ function M.init(api)
                           :K2_GetRootComponent()
                       proj.HomingAccelerationMagnitude = 1000000.0
                       launched = "homing(清理必中,零碰撞)"
-                    elseif PENETRATE then
+                    elseif pen_on() then
                       -- v55 穿透(自动流): 清理必中完整配方 — 碰撞全关+速度清零+1e6强制
                       -- homing直飞目标(纯homing不触发球BP C++的落水/落地停机判定);
                       -- 命中=下方<160圈自触发StartCatchPet(同款). MY_BALL下一发前回收.
+                      -- v55.1: 门=pen_on()(自动化在跑且非清理); 清理球走上方CLEAN_MODE分支
                       pcall(function()
                         ball.viewObj:SetActorEnableCollision(false)
                       end)

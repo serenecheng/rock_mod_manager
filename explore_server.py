@@ -7797,7 +7797,7 @@ def _kill_port_holders(port):
 
 _PAK_HEAL = {"pending": [], "last_try": 0.0}  # 锁文件未能更新的pak文件(游戏运行中), 网页弹提示+定时重试
 
-APP_VERSION = "1.1.2"  # [v1.1.2] 每次发版同步改 (zip名/Release tag同源)
+APP_VERSION = "1.1.3"  # [v1.1.3] 每次发版同步改 (zip名/Release tag同源)
 _UPDATE = {"latest": None, "cur": APP_VERSION, "url": None, "at": 0.0}
 
 
