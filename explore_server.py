@@ -467,7 +467,7 @@ def _final_base(b):
     return b
 
 
-_bag_c = {"m": None, "v": None}
+_bag_c = {"p": None, "m": None, "v": None}
 
 
 def _enrich_bag(snap):
@@ -510,7 +510,7 @@ def read_bag():
             res = json.load(f)
     except (OSError, ValueError):
         res = None
-    if mt == _bag_c["m"]:
+    if mt == _bag_c["m"] and _bag_c["p"] == F_BAGSNAP:
         return {"snap": _bag_c["v"], "mt": mt, "res": res}
     try:
         with open(F_BAGSNAP, "r", encoding="utf-8") as f:
@@ -520,6 +520,7 @@ def read_bag():
     snap = _enrich_bag(snap)
     _bag_c["v"] = snap
     _bag_c["m"] = mt
+    _bag_c["p"] = F_BAGSNAP
     return {"snap": snap, "mt": mt, "res": res}
 
 
@@ -5524,7 +5525,7 @@ def slow_sig():
 
 # GatherMap v5已采持久态(collected.txt, GatherMap.lua ~1s写): 首行"GCOL v1 <unix> <n>",
 # 之后每行"cid,day"(day=UTC日). 当日有效(关游戏也在); 游戏内活点回归会提前解除.
-_gcol_c = {"m": None, "v": {}}
+_gcol_c = {"p": None, "m": None, "v": {}}
 
 
 def read_gcol():
@@ -5532,7 +5533,7 @@ def read_gcol():
         mt = os.path.getmtime(F_GCOL)
     except OSError:
         return {}
-    if mt == _gcol_c["m"]:
+    if mt == _gcol_c["m"] and _gcol_c["p"] == F_GCOL:
         return _gcol_c["v"]
     rows = {}
     try:
@@ -5552,6 +5553,7 @@ def read_gcol():
                     continue
         _gcol_c["v"] = rows
         _gcol_c["m"] = mt
+        _gcol_c["p"] = F_GCOL
     except (ValueError, IndexError):
         pass
     return _gcol_c["v"]
@@ -5613,7 +5615,7 @@ def write_web_switch(upd):
     _websw_c["m"] = None  # 缓存失效, 下次web_sw()重读
 
 
-_weback_c = {"m": None, "v": ""}
+_weback_c = {"p": None, "m": None, "v": ""}
 
 
 def web_ack():
@@ -5622,18 +5624,19 @@ def web_ack():
         mt = os.path.getmtime(F_ACK)
     except OSError:
         return ""
-    if mt == _weback_c["m"]:
+    if mt == _weback_c["m"] and _weback_c["p"] == F_ACK:
         return _weback_c["v"]
     try:
         with open(F_ACK, "r", encoding="utf-8") as f:
             _weback_c["v"] = f.read().strip()
         _weback_c["m"] = mt
+        _weback_c["p"] = F_ACK
     except OSError:
         pass
     return _weback_c["v"]
 
 
-_nat_c = {"m": None, "v": ""}
+_nat_c = {"p": None, "m": None, "v": ""}
 
 
 def read_nature():
@@ -5642,18 +5645,19 @@ def read_nature():
         mt = os.path.getmtime(F_NATURE)
     except OSError:
         return ""
-    if mt == _nat_c["m"]:
+    if mt == _nat_c["m"] and _nat_c["p"] == F_NATURE:
         return _nat_c["v"]
     try:
         with open(F_NATURE, "r", encoding="utf-8") as f:
             _nat_c["v"] = f.read().strip()
         _nat_c["m"] = mt
+        _nat_c["p"] = F_NATURE
     except OSError:
         pass
     return _nat_c["v"]
 
 
-_fpsmon_c = {"m": None, "v": {}, "h": []}
+_fpsmon_c = {"p": None, "m": None, "v": {}, "h": []}
 
 
 def read_fpsmon():
@@ -5679,13 +5683,17 @@ def _read_fpsmon():
         v["fps"] = 0
         v["bg"] = 0
         return v
-    if mt == _fpsmon_c["m"]:
+    if mt == _fpsmon_c["m"] and _fpsmon_c["p"] == F_FPSMON:
         v = dict(_fpsmon_c["v"])
         if stale:
             v["fps"] = 0
             v["bg"] = 0
         return v
-    v = dict(_fpsmon_c["v"])
+    if _fpsmon_c["p"] != F_FPSMON:
+        _fpsmon_c["h"] = []  # [多开v2] 换uid → 帧率样本历史重置(防跨账号串统计)
+        v = {}
+    else:
+        v = dict(_fpsmon_c["v"])
     try:
         with open(F_FPSMON, "r", encoding="utf-8") as f:
             txt = f.read()
@@ -5710,6 +5718,7 @@ def _read_fpsmon():
                 del h[:len(h) - 600]
         _fpsmon_c["v"] = v
         _fpsmon_c["m"] = mt
+        _fpsmon_c["p"] = F_FPSMON
     except OSError:
         pass
     v = dict(_fpsmon_c["v"])
@@ -5797,7 +5806,7 @@ def start_fg_watch():
 # (wm=world_map_cfg_id x,y=绝对cm mc=model_conf rt=刷新剩余秒,-1=活点).
 # 游戏开着mod约1-2秒重写一次; 首行时间戳超120秒=游戏已关/不在大世界 → 行清空
 # (网页随之隐藏全部采集点, 与read_live同款新鲜度门).
-_gather_c = {"m": None, "v": {"ts": 0, "rows": []}}
+_gather_c = {"p": None, "m": None, "v": {"ts": 0, "rows": []}}
 
 
 def read_gather():
@@ -5805,7 +5814,7 @@ def read_gather():
         mt = os.path.getmtime(F_GATHERMAP)
     except OSError:
         return _gather_c["v"]
-    if mt == _gather_c["m"]:
+    if mt == _gather_c["m"] and _gather_c["p"] == F_GATHERMAP:
         return _gather_c["v"]
     try:
         with open(F_GATHERMAP, "r", encoding="utf-8") as f:
@@ -5825,6 +5834,7 @@ def read_gather():
         fresh = (time.time() - ts) <= 120
         _gather_c["v"] = {"ts": ts, "rows": rows if fresh else []}
         _gather_c["m"] = mt
+        _gather_c["p"] = F_GATHERMAP
     except (ValueError, IndexError):
         pass
     return _gather_c["v"]
@@ -5833,7 +5843,7 @@ def read_gather():
 # GatherMap v4实时态: 首行"GLIVE v1 <unix> <n>", 之后每行"cid,x,y"
 # (cid=npc_content_cfg_id=x,y=绝对cm). mod游戏内约1s覆写;
 # mtime超10秒=游戏已关/不在大世界 → 空表(网页全部回退静态态).
-_glive_c = {"m": None, "v": {}}
+_glive_c = {"p": None, "m": None, "v": {}}
 
 
 def read_glive():
@@ -5844,7 +5854,7 @@ def read_glive():
     if time.time() - mt > 10:
         _glive_c["m"] = None
         return {}
-    if mt == _glive_c["m"]:
+    if mt == _glive_c["m"] and _glive_c["p"] == F_GLIVE:
         return _glive_c["v"]
     try:
         with open(F_GLIVE, "r", encoding="utf-8") as f:
@@ -5862,6 +5872,7 @@ def read_glive():
                     continue
         _glive_c["v"] = rows
         _glive_c["m"] = mt
+        _glive_c["p"] = F_GLIVE
     except (ValueError, IndexError):
         pass
     return _glive_c["v"]
@@ -5913,7 +5924,7 @@ def read_friend_state():
     return d
 
 
-_pets_c = {"m": None, "v": []}
+_pets_c = {"p": None, "m": None, "v": []}
 
 
 def read_pets():
@@ -5925,7 +5936,7 @@ def read_pets():
         mt = os.path.getmtime(F_PETS)
     except OSError:
         return []
-    if mt == _pets_c["m"]:
+    if mt == _pets_c["m"] and _pets_c["p"] == F_PETS:
         return _pets_c["v"]
     pets = []
     try:
@@ -5975,6 +5986,7 @@ def read_pets():
         pass
     _pets_c["v"] = pets
     _pets_c["m"] = mt
+    _pets_c["p"] = F_PETS
     return pets
 
 
@@ -6058,7 +6070,7 @@ def read_hunt(off):
         return "", 0
 
 
-_people_c = {"m": None, "v": []}
+_people_c = {"p": None, "m": None, "v": []}
 
 
 def read_people():
@@ -6075,7 +6087,7 @@ def read_people():
         mt = os.path.getmtime(F_PEOPLE)
     except OSError:
         return []
-    if mt == _people_c["m"]:
+    if mt == _people_c["m"] and _people_c["p"] == F_PEOPLE:
         return _people_c["v"]
     out = []
     try:
@@ -6094,6 +6106,7 @@ def read_people():
         pass
     _people_c["v"] = out
     _people_c["m"] = mt
+    _people_c["p"] = F_PEOPLE
     return out
 
 
