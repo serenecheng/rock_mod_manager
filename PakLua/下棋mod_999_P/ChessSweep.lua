@@ -2044,18 +2044,10 @@ function M.init(api)
             is_fant = true
             beacon("CS S6形态: 混乱/琉璃(mt=" .. mtv .. ") → 奇异槽(qs)", true)
           end
-          -- [S7.0] 阈值判据: 特殊个体 catch_info.threshold=1000 (普通=250, 20场实测唯一例外)
-          -- 奇异(纯血脉)在 pawn 上无信号, 阈值是唯一可判差异 → 未知特殊保底走捕捉
-          -- [S7.1] 壳阈值异常: 仅美好壳(9010)内=异色信号; 未知壳类型=保底奇异槽
-          if not (shiny or is_nm or is_fant) and ST.s6_shell_thr and ST.s6_shell_thr ~= 250 then
-            if ST.s6_shell_kind == "ys10" then
-              shiny = true
-              beacon("CS S6美好壳阈值异常: " .. tostring(ST.s6_shell_thr) .. " → 异色槽(ys)", true)
-            else
-              is_fant = true
-              beacon("CS S6壳阈值异常: " .. tostring(ST.s6_shell_thr) .. " → 奇异槽(qs) 保底捕捉", true)
-            end
-          end
+          -- [S7.1退役 12-31] 阈值判据删除: 实测 catch_info.threshold=1000 是美好壳
+          -- "壳容器"属性 (入战壳base=9010与破壳真身base=300xxx读到恒等), 不是个体形态
+          -- 信号 → 美好壳内每个个体恒判"异常"→普通个体被抢路由到act_ys, 配置的
+          -- "普通打死"失效。真异色走mt&1位(前段已判), 壳型走S7.2主判据。
           -- [S7.2] 壳类型主判据 (优先级最高, 用户提供机制): 酸涩=必定污染, 奇妙=必定奇异
           if ST.s6_shell_kind == "wr" then
             is_nm = true
