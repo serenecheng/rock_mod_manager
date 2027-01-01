@@ -2,6 +2,11 @@ local M = {}
 
 function M.init(api)
   local beacon, show_tip, flush = api.beacon, api.show_tip, api.flush
+  -- [12-31] S7.x遗留的dlog调用无定义 → flee路径未包pcall, 异常直接炸清场(用户报
+  --   "美好壳普通血脉直接退出"). 补一个薄定义走beacon.
+  local function dlog(msg)
+    pcall(function() beacon("CS " .. tostring(msg)) end)
+  end
   local EXT = api.ext
   local CFG = {
     balls = "",
