@@ -425,6 +425,8 @@ local REJ79_UID, REJ79_N = nil, 0 -- v49.5 50079连拒计数(同目标连续才�
 local BLACK79 = {}                -- v49.5 50079拉黑表: 目标uid → 拉黑截止帧
 local AUTO_FAILS = 0              -- 连续起手失败数; 3次→自动关+提示
 local AUTO_NEXT = 0               -- 下一次允许起手的帧(两球间隔节奏)
+local PENETRATE = true            -- v55 穿透: 出手后球体忽略世界碰撞(穿树/障碍), 飞行结束恢复;
+                                  --   Pawn通道保留 → 官方overlap命中原样生效 (12-31用户指令); AimFilter penetrate=0 关
 local AUTO_SCAN_AT = 0            -- 目标扫描节流(30帧一次)
 local GAP_MIN, GAP_MAX = 3000, 5000 -- 两球间隔ms(默认3~5秒随机; gap=行可配, v47.23起不限值)
 -- v47.6(用户指令): 日志归位 log 文件夹(与rocomods.log等同类, 底座建夹ROCO_LOG_DIR)
@@ -764,6 +766,8 @@ local function load_filter(api)
           api.beacon("AIM auto=行已废弃(就是蓄力时间), 请用 charge=最小-最大(毫秒)")
         elseif line:match("^autoon%s*=") then
           AUTOON_CFG = (line:match("^autoon%s*=%s*([01])%s*$") == "1")
+        elseif line:match("^penetrate%s*=") then
+          PENETRATE = (line:match("^penetrate%s*=%s*([01])%s*$") == "1")
         elseif line:match("^auto%s*=") then
           -- v47.21: auto=已废弃(与charge=本为同一事: 起手→出手等待=蓄力时间),
           -- 静默忽略防被当筛选名; 配置工具保存时自动删除该行
@@ -1123,7 +1127,40 @@ local function mimic_probe(npc)
   return mimicOnly, hid, hiddenNow
 end
 
-local function scan(api, from)
+-- v55: 视线检测 — 玩家→目标 可见性trace, 被障碍物挡住的目标跳过 (12-31用户报"自瞄有时被障碍物挡住")
+local function los_blocked(from, npc, p)
+    if PENETRATE then
+      return false -- 穿透开启时球可穿过障碍, 无需视线过滤
+    end
+    local okt, t = pcall(function() return UE4 and UE4.UKismetSystemLibrary end)
+    if not okt or not t then
+      return false
+    end
+    local dx, dy = p.X - from.X, p.Y - from.Y
+    local dxy = math.sqrt(dx * dx + dy * dy)
+    if dxy < 140 then
+      return false
+    end
+    local ok, hit, res = pcall(function()
+      local s = UE4.FVector()
+      s.x = from.X + dx / dxy * 130
+      s.y = from.Y + dy / dxy * 130
+      s.z = (from.Z or 0) + 120
+      local e = UE4.FVector()
+      e.x = p.X
+      e.y = p.Y
+      e.z = (p.Z or 0) + 40
+      local ig = npc.viewObj and { npc.viewObj } or nil
+      return UE4.UKismetSystemLibrary.Abs_LineTraceSingle(nil, s, e,
+          UE.ETraceTypeQuery.Visibility, false, ig, 0, nil, true)
+    end)
+    if not ok then
+      return false
+    end
+    return (res == true) or (res == nil and hit ~= nil)
+  end
+
+  local function scan(api, from)
   local ok, npcs = pcall(function()
     return _G.NRCModuleManager:DoCmd(_G.NPCModuleCmd.GetAllNPC)
   end)
@@ -1132,7 +1169,7 @@ local function scan(api, from)
   end
   local best, bestd = nil, RANGE * RANGE
   local D = { n = 0, destroyed = 0, noview = 0, busy = 0, nobase = 0,
-              filtered = 0, nopet = 0, nopos = 0 }
+              filtered = 0, nopet = 0, nopos = 0, los = 0 }
   for _, npc in pairs(npcs) do
     D.n = D.n + 1
     if type(npc) ~= "table" then
@@ -1196,8 +1233,12 @@ local function scan(api, from)
             local dx, dy = p.X - from.X, p.Y - from.Y -- v49.1: 水平距离(与网页地图圈同口径; 3D距离被地形高差吃半径)
             local d = dx * dx + dy * dy
             if d < bestd then
-              bestd = d
-              best = npc
+              if los_blocked(from, npc, p) then
+                D.los = (D.los or 0) + 1
+              else
+                bestd = d
+                best = npc
+              end
             end
           else
             D.nopos = D.nopos + 1
@@ -1255,8 +1296,8 @@ local function wrap_su(api, SU)
       local t, D = scan(api, pos)
       if not t then
         api.beacon(string.format(
-          "AIM skip: 无可锁(n=%d,销毁=%d,无view=%d,结算中=%d,无npc_base=%d,筛选掉=%d,非宠=%d,无坐标=%d)",
-          D.n, D.destroyed, D.noview, D.busy, D.nobase, D.filtered, D.nopet, D.nopos))
+          "AIM skip: 无可锁(n=%d,销毁=%d,无view=%d,结算中=%d,无npc_base=%d,筛选掉=%d,非宠=%d,无坐标=%d,遮挡=%d)",
+          D.n, D.destroyed, D.noview, D.busy, D.nobase, D.filtered, D.nopet, D.nopos, D.los))
         return false
       end
       return true
@@ -1432,8 +1473,19 @@ local function hook_throwcls(api, cls)
         FLY_PROBE = { id = (FLY_PROBE and FLY_PROBE.id or 0) + 1,
                       frames = 0, tgtZ = 0, ended = false, vo = preBallVo,
                       src = isAuto and "自动" or "手动" }
-        aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s)",
-            FLY_PROBE.id, FLY_PROBE.src))
+        if PENETRATE then
+          pcall(function()
+            local rc = preBallVo:K2_GetRootComponent()
+            if rc and _G.UE.ECollisionChannel then
+              rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldStatic,
+                  _G.UE.ECollisionResponse.ECR_Ignore)
+              rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldDynamic,
+                  _G.UE.ECollisionResponse.ECR_Ignore)
+            end
+          end)
+        end
+        aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s%s)",
+            FLY_PROBE.id, FLY_PROBE.src, PENETRATE and "/穿透" or ""))
       end
     end)
     beacon(string.format("AIM throw: GetAutoHoming被调%d次 (isLocal=%s buff=%s)",
@@ -2541,6 +2593,19 @@ function M.init(api)
         else fp.still = 0 end
         if gone or fp.frames >= 90 or (fp.still or 0) >= 6 then
           fp.ended = true
+          if PENETRATE then
+            pcall(function()
+              if _G.UE.UObject.IsValid(vo) then
+                local rc = vo:K2_GetRootComponent()
+                if rc and _G.UE.ECollisionChannel then
+                  rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldStatic,
+                      _G.UE.ECollisionResponse.ECR_Block)
+                  rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldDynamic,
+                      _G.UE.ECollisionResponse.ECR_Block)
+                end
+              end
+            end)
+          end
           -- v50.9 诊断: 球为何停住? 打印完整状态定位是谁把它冻结了.
           --   怀疑 ①TogglePhysics(false) ②重新attach回玩家 ③ProjectileMovement被停用.
           local pmActive, pmVel, parentName = "?", "?", "?"
