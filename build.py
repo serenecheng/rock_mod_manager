@@ -68,13 +68,16 @@ def find_optional(rel):
     return None
 
 
+LOCAL_ONLY = {"EncProbe_999_P"}  # 本地专属源码文件夹(不随包携带)
+
+
 def check_paklua(cat):
     """打包检测: bank/ 里每个 Lua mod pak 必须有 PakLua/<pak名>/pak.json 且主 Lua 存在;
     纯资源 pak(ASSET_PAKS)豁免; 反向多余文件夹报错."""
     pl = os.path.join(ROOT, "PakLua")
     if not os.path.isdir(pl):
         sys.exit("!! 缺 PakLua/ (mod Lua 源码目录)")
-    asset = {"fadeoff", "shoes", "barefoot", "oreflower"}  # 无Lua源码的资源pak (watermark 已有Lua源码, 移出)
+    asset = {"shoes", "barefoot", "oreflower"}  # 无Lua源码的资源pak (watermark/fadeoff 已有Lua源码, 移出)
     need, have = {}, set()
     for m in cat:
         if m.get("id") in asset:
@@ -87,7 +90,7 @@ def check_paklua(cat):
     miss = sorted(p for p in need if p not in have)
     if miss:
         sys.exit("!! PakLua/ 缺文件夹: %s" % miss)
-    extra = sorted(have - set(need))
+    extra = sorted(have - set(need) - LOCAL_ONLY)
     if extra:
         sys.exit("!! PakLua/ 多出的文件夹(清单里没有对应pak): %s" % extra)
     for p, mid in sorted(need.items()):
@@ -122,9 +125,29 @@ def build(profile):
     check_paklua(cat)
 
 
+    # PakLua 随包携带: 过滤拷贝, 本地专属文件夹(EncProbe)不进发布包
+    _stage = os.path.join(ROOT, "build", "PakLua_stage")
+    shutil.rmtree(_stage, ignore_errors=True)
+    os.makedirs(_stage, exist_ok=True)
+    for d in os.listdir(os.path.join(ROOT, "PakLua")):
+        if d in LOCAL_ONLY:
+            continue
+        _s = os.path.join(ROOT, "PakLua", d)
+        _d = os.path.join(_stage, d)
+        (shutil.copytree if os.path.isdir(_s) else shutil.copy2)(_s, _d)
+    # bank 随包携带: 过滤拷贝, 本地专属探针 pak 不进发布包
+    _bk_stage = os.path.join(ROOT, "build", "bank_stage")
+    shutil.rmtree(_bk_stage, ignore_errors=True)
+    os.makedirs(_bk_stage, exist_ok=True)
+    for d in os.listdir(os.path.join(ROOT, "bank")):
+        if d == "EncProbe_999_P.pak":
+            continue
+        _s = os.path.join(ROOT, "bank", d)
+        _d = os.path.join(_bk_stage, d)
+        (shutil.copytree if os.path.isdir(_s) else shutil.copy2)(_s, _d)
     data = [
-        ("bank", "bank"),
-        ("PakLua", "PakLua"),   # mod Lua 源码随包携带
+        (_bk_stage, "bank"),
+        (_stage, "PakLua"),   # mod Lua 源码随包携带 (本地专属文件夹除外)
         (pcfg, "cfg"),
         (os.path.join(ROOT, "profiles", profile, "profile.json"), profile + "_profile.json"),
         ("assets", "assets"),
