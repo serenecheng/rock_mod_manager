@@ -1479,6 +1479,7 @@ local function hook_throwcls(api, cls)
           pcall(function()
             local v2 = preBallVo.viewObj or preBallVo
             v2:SetActorEnableCollision(false)  -- 清理必中同款: 作用于viewObj, 飞行途中碰撞全关(穿树/穿云/穿战斗场景)
+            aim_log("穿透: 已关碰撞 vo=" .. tostring(v2:GetName()) .. " viewObj=" .. tostring(preBallVo.viewObj ~= nil))
           end)
         end
         aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s%s)",
@@ -3636,6 +3637,14 @@ function M.init(api)
                           :K2_GetRootComponent()
                       proj.HomingAccelerationMagnitude = 1000000.0
                       launched = "homing(清理必中,零碰撞)"
+                    elseif PENETRATE then
+                      -- v55 穿透(自动流): 出手后球碰撞全关(穿树/穿云/穿战斗场景),
+                      -- 命中=下方<160圈自触发StartCatchPet(同款). 飞行结束不恢复
+                      -- (MY_BALL下一发前回收, 碰撞态无意义).
+                      pcall(function()
+                        ball.viewObj:SetActorEnableCollision(false)
+                      end)
+                      launched = launched .. "+穿透(碰撞全关)"
                     elseif water_target then
                       -- v50.34(飞行trace实锤, 回退v49.8已实证的瞬到): v50.33解算
                       --   弹道数学正确但引擎不给力 —— 这颗球的ProjectileMovement前
