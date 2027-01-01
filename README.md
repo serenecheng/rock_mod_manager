@@ -1,4 +1,5 @@
 # rock_mod_manager
+## 玉足交流群 -> 1125990719
 
 [English](README.en.md) | **简体中文**
 
