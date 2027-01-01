@@ -7779,12 +7779,55 @@ def _kill_port_holders(port):
     return killed
 
 
+def _sha1f(fp):
+    import hashlib
+    h = hashlib.sha1()
+    with open(fp, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def pak_selfheal():
+    """[v1.1.1] pak版本自愈: 已安装mod的pak与bank内置版本sha1不一致 → 自动更新.
+    用户反馈"exe启动没核对已有mod的MD5导致一直用旧版" — 覆盖安装升级后,
+    游戏mods目录里的旧pak由本函数在exe启动时(游戏未运行, 文件未锁)自动刷新;
+    游戏运行锁文件时跳过, 下次启动exe再补."""
+    try:
+        gm = game_mods_dir()
+        if not os.path.isdir(gm):
+            return
+        cat = json.load(open(F_MODSJSON, encoding="utf-8")).get("mods", [])
+        fixed = []
+        for m in cat:
+            files = m.get("files") or []
+            present = [f for f in files if os.path.isfile(os.path.join(gm, f))]
+            if not present:
+                continue  # 未安装的mod不动
+            for f in files:
+                src = os.path.join(PAKS_DIR, f)
+                dst = os.path.join(gm, f)
+                if not os.path.isfile(src):
+                    continue
+                try:
+                    if os.path.isfile(dst) and _sha1f(dst) == _sha1f(src):
+                        continue
+                    shutil.copyfile(src, dst)
+                    fixed.append(f)
+                except OSError:
+                    pass  # 游戏运行锁文件 → 下次启动再补
+        if fixed:
+            _p("pak自愈: 已更新 %d 个文件 (%s)" % (len(fixed), ", ".join(sorted(set(fixed))[:6])))
+    except Exception:
+        pass
+
+
 def main():
     # [多开v2] 登录前兜底=example (12-31用户指令: 根级不再有散目录, exe反正启动释放).
     # 播种顺序: 旧根config(如有,保真实调) → exe内嵌cfg快照, 缺哪个补哪个
     os.makedirs(CFGDIR, exist_ok=True)
     os.makedirs(LOGS, exist_ok=True)
-    _seed_fallback_config()
+    pak_selfheal()  # [v1.1.1] 已安装pak版本自愈(用户报"一直用旧版")
     _reset_bagauto_all()  # 容量自动放生每次exe启动默认关(11-25用户指定; 兜底树+全部uid树各一次)
     # 默认释放配置文件: exe内嵌rocomods/config打包时快照(cfg/), 缺哪个补哪个, 不覆盖已有
     bundled_cfg = os.path.join(_Z, "cfg")
