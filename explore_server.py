@@ -4091,6 +4091,8 @@ function renderAim(e){
        <span class="ctl">${seg('f_auto',[['1','开'],['0','关']],auto?'1':'0')}</span></div>
      <div class="frow"><label class="gl">自动清理污染精灵</label>
        <span class="ctl">${seg('f_clean',[['1','开(缺省)'],['0','关']],clean?'1':'0')}</span></div>
+     <div class="frow"><label class="gl">自瞄穿透障碍</label>
+       <span class="ctl">${seg('f_pen',[['1','开(缺省)'],['0','关']],k.penetrate==='0'?'0':'1')}</span></div>
      <div class="frow"><label class="gl">命中上限</label>
        <span class="ctl"><input type="text" id="f_hitstop" value="${esc(k.hit_stop||'')}"><span class="unit">球</span></span></div>
      <div class="frow"><label class="gl">自瞄范围</label>
@@ -4193,6 +4195,7 @@ async function saveAim(){
     miss:$('f_miss').value.trim(),
     autoon:document.querySelector('input[name=f_auto]:checked').value==='1',
     clean_on:document.querySelector('input[name=f_clean]:checked').value==='1',
+    penetrate:document.querySelector('input[name=f_pen]:checked').value==='1',
     hit_stop:$('f_hitstop').value.trim(),
     charge:$('f_charge').value.trim(),
     gap:$('f_gap').value.trim(),
@@ -6273,7 +6276,7 @@ def read_stats():
 
 # ---------------- mod配置 (原RocoModConfig功能) ----------------
 KEY_RE = re.compile(r"^(\s*)([A-Za-z0-9_]+)(\s*=\s*)(.*)$")
-AIM_KEYS = {"miss", "autoon", "gap", "charge", "hit_stop", "clean_polluted", "range"}
+AIM_KEYS = {"miss", "autoon", "gap", "charge", "hit_stop", "clean_polluted", "range", "penetrate"}
 AIM_DROP = {"auto", "dice_limit", "dice_link"}  # v47.21 auto废弃+11-15骰联动退役, 读入即丢保存即删
 SCHEMA_KEYS = {
     "ChessSweep.txt": {"balls", "auto_dice", "dice_wu", "dice_qi", "dice_order",
@@ -6424,6 +6427,9 @@ def save_aim_cfg(d):
     if not d.get("clean_on", True):
         lines.insert(idx + 1 + extra, "clean_polluted=0")
         extra += 1
+    if d.get("penetrate") is False:  # v55 穿透缺行=开(与Lua默认一致)
+        lines.insert(idx + 1 + extra, "penetrate=0")
+        extra += 1
     if hit_stop and hit_stop != "0":
         lines.insert(idx + 1 + extra, "hit_stop=%s" % hit_stop)
         extra += 1
@@ -6440,7 +6446,7 @@ def save_aim_cfg(d):
     return None
 
 
-_AIM_RANGE = {"mt": None, "cm": 5500}
+_AIM_RANGE = {"p": None, "mt": None, "cm": 5500}
 
 
 def aim_range_cm():
@@ -6450,7 +6456,7 @@ def aim_range_cm():
         mt = os.path.getmtime(path)
     except OSError:
         return 5500
-    if _AIM_RANGE["mt"] != mt:
+    if _AIM_RANGE["mt"] != mt or _AIM_RANGE["p"] != path:
         cm = 5500
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -6464,7 +6470,7 @@ def aim_range_cm():
                         break
         except OSError:
             pass
-        _AIM_RANGE["mt"], _AIM_RANGE["cm"] = mt, max(500, min(10000, cm))
+        _AIM_RANGE["p"], _AIM_RANGE["mt"], _AIM_RANGE["cm"] = path, mt, max(500, min(10000, cm))
     return _AIM_RANGE["cm"]
 
 
