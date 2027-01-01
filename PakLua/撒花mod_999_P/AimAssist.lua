@@ -403,6 +403,7 @@ local MY_BALL = nil              -- v47.14: 自动流造的球实体(下一发�
 --   "球在哪一帧、在什么高度、以什么入射角撞到水面、之后是被弹开还是继续下沉".
 --   打水漂判定在球BP的C++侧, Lua改不了, 只能观测它的行为再对症.
 local FLY_PROBE = nil            -- {t0, v0, frames, log, tgtZ, waterZ, ended}
+local AIM_LOCK_TARGET = nil      -- v55 穿透: GetAutoHoming锁定的目标(手动球碰撞全关后代触发命中用)
 -- v50.6: 官方流程入口(供自动发射复用) — OFFICIAL_ONTHROW 是原函数,
 --   OFFICIAL_ABILITY 是最后一次 OnThrow 的 EndThrowAbility 实例(带 buff/caster).
 local OFFICIAL_ONTHROW, OFFICIAL_ABILITY = nil, nil
@@ -1294,6 +1295,7 @@ local function wrap_su(api, SU)
         return false
       end
       local t, D = scan(api, pos)
+      AIM_LOCK_TARGET = t
       if not t then
         api.beacon(string.format(
           "AIM skip: 无可锁(n=%d,销毁=%d,无view=%d,结算中=%d,无npc_base=%d,筛选掉=%d,非宠=%d,无坐标=%d,遮挡=%d)",
@@ -1475,13 +1477,7 @@ local function hook_throwcls(api, cls)
                       src = isAuto and "自动" or "手动" }
         if PENETRATE then
           pcall(function()
-            local rc = preBallVo:K2_GetRootComponent()
-            if rc and _G.UE.ECollisionChannel then
-              rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldStatic,
-                  _G.UE.ECollisionResponse.ECR_Ignore)
-              rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldDynamic,
-                  _G.UE.ECollisionResponse.ECR_Ignore)
-            end
+            preBallVo:SetActorEnableCollision(false)  -- 清理必中同款: 飞行途中碰撞全关(穿树/穿云/穿战斗场景)
           end)
         end
         aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s%s)",
@@ -2575,6 +2571,28 @@ function M.init(api)
         return pm and pm.Velocity
       end)
       if okP and bp then
+        -- v55 穿透命中代触发(手动流): 球碰撞全关→官方overlap不会触发→球近目标160cm
+        --   时代触发StartCatchPet(自动捕捉流同款, 官方BP命中支路径)
+        if fp.src == "手动" and PENETRATE and not fp.hit_sent and AIM_LOCK_TARGET
+            and not AIM_LOCK_TARGET.isDestroy and AIM_LOCK_TARGET.viewObj then
+          local okd, dHit = pcall(function()
+            local KM = _G.UE4.UKismetMathLibrary
+            local bpos = vo:Abs_K2_GetActorLocation()
+            local tpos = AIM_LOCK_TARGET.viewObj:Abs_K2_GetActorLocation()
+            return KM.Vector_Distance(bpos, tpos)
+          end)
+          if okd and type(dHit) == "number" and dHit < 160 then
+            fp.hit_sent = true
+            pcall(function()
+              local CPC = require("NewRoco.Modules.Core.Scene.Component.Interaction.CatchPetComponent")
+              local comp = vo.EnsureComponent and vo:EnsureComponent(CPC)
+              if comp and comp.StartCatchPet then
+                comp:StartCatchPet(AIM_LOCK_TARGET)
+                aim_log("穿透命中: 球到目标(" .. math.floor(dHit) .. ") → StartCatchPet代触发")
+              end
+            end)
+          end
+        end
         local vz = okV and bv and bv.Z or 0
         local vh = okV and bv and math.sqrt(bv.X * bv.X + bv.Y * bv.Y) or 0
         local ang = (vh > 0.01) and math.deg(math.atan(vz / vh)) or -90
@@ -2596,13 +2614,7 @@ function M.init(api)
           if PENETRATE then
             pcall(function()
               if _G.UE.UObject.IsValid(vo) then
-                local rc = vo:K2_GetRootComponent()
-                if rc and _G.UE.ECollisionChannel then
-                  rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldStatic,
-                      _G.UE.ECollisionResponse.ECR_Block)
-                  rc:SetCollisionResponseToChannel(_G.UE.ECollisionChannel.ECC_WorldDynamic,
-                      _G.UE.ECollisionResponse.ECR_Block)
-                end
+                vo:SetActorEnableCollision(true)  -- 飞行结束恢复碰撞(未命中的球正常落地)
               end
             end)
           end
