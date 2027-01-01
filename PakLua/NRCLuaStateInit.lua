@@ -51,8 +51,15 @@ local RK_OK, RK_ERR = xpcall(function()
     return (_G.ROCO_CFG_DIR or CFG_DIR) .. "/" .. tostring(nm)
   end
   local LOG_PATH = LOG_DIR .. "/rocomods.log"
-  local STATS_PATH = LOG_DIR .. "/CatchStats.txt"
-  local STATE_PATH = LOG_DIR .. "/InfoStats.txt"
+  -- [多开v2修复 GitHub#9] 统计路径动态求值: 登录后跟随 _G.ROCO_LOG_DIR 落uid log
+  -- (此前为启动期local冻结在example/log → 服务端按uid读不到, 统计恒0);
+  -- 主日志 rocomods.log 仍留 example 兜底(设计保持)
+  local function STATS_PATH()
+    return (_G.ROCO_LOG_DIR or LOG_DIR) .. "/CatchStats.txt"
+  end
+  local function STATE_PATH()
+    return (_G.ROCO_LOG_DIR or LOG_DIR) .. "/InfoStats.txt"
+  end
   local HAS_UE4 = "table" == type(UE4)
   if HAS_IO then
     pcall(function()
@@ -554,7 +561,7 @@ local RK_OK, RK_ERR = xpcall(function()
     end
     CS.loaded = true
     pcall(function()
-      local f = io.open(STATE_PATH, "r")
+      local f = io.open(STATE_PATH(), "r")
       if not f then
         return
       end
@@ -579,7 +586,7 @@ local RK_OK, RK_ERR = xpcall(function()
   
   local function cs_save()
     pcall(function()
-      local f = io.open(STATE_PATH, "w")
+      local f = io.open(STATE_PATH(), "w")
       if not f then
         return
       end
@@ -644,7 +651,7 @@ local RK_OK, RK_ERR = xpcall(function()
   
   local function stats_write(line)
     local ok = pcall(function()
-      local f = io.open(STATS_PATH, "a")
+      local f = io.open(STATS_PATH(), "a")
       if not f then
         error("open nil")
       end
@@ -652,7 +659,7 @@ local RK_OK, RK_ERR = xpcall(function()
       f:close()
     end)
     if not ok then
-      w_cmd(line, STATS_PATH)
+      w_cmd(line, STATS_PATH())
     end
   end
   
@@ -1542,6 +1549,23 @@ local RK_OK, RK_ERR = xpcall(function()
           _G.ROCO_BASE = roco_dir(uin)
           _G.ROCO_CFG_DIR = roco_dir(uin .. "/config")
           _G.ROCO_LOG_DIR = roco_dir(uin .. "/log")
+          pcall(function()
+            for _, fn in ipairs({"CatchStats.txt", "InfoStats.txt"}) do
+              local dst = _G.ROCO_LOG_DIR .. "/" .. fn
+              if not io.open(dst, "r") then
+                local sf = io.open(LOG_DIR .. "/" .. fn, "r")
+                if sf then
+                  local data = sf:read("*a") or ""
+                  sf:close()
+                  local df = io.open(dst, "w")
+                  if df then
+                    df:write(data)
+                    df:close()
+                  end
+                end
+              end
+            end
+          end)
           local pf = io.open(home .. "/Desktop/rocomods/pending_uid.txt", "w")
           if pf then
             pf:write(uin .. "\t" .. uname)

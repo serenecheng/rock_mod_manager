@@ -3638,13 +3638,18 @@ function M.init(api)
                       proj.HomingAccelerationMagnitude = 1000000.0
                       launched = "homing(清理必中,零碰撞)"
                     elseif PENETRATE then
-                      -- v55 穿透(自动流): 出手后球碰撞全关(穿树/穿云/穿战斗场景),
-                      -- 命中=下方<160圈自触发StartCatchPet(同款). 飞行结束不恢复
-                      -- (MY_BALL下一发前回收, 碰撞态无意义).
+                      -- v55 穿透(自动流): 清理必中完整配方 — 碰撞全关+速度清零+1e6强制
+                      -- homing直飞目标(纯homing不触发球BP C++的落水/落地停机判定);
+                      -- 命中=下方<160圈自触发StartCatchPet(同款). MY_BALL下一发前回收.
                       pcall(function()
                         ball.viewObj:SetActorEnableCollision(false)
                       end)
-                      launched = launched .. "+穿透(碰撞全关)"
+                      proj.Velocity = _G.UE4.FVector(0, 0, 0)
+                      proj.bIsHomingProjectile = true
+                      proj.HomingTargetComponent = t.viewObj
+                          :K2_GetRootComponent()
+                      proj.HomingAccelerationMagnitude = 1000000.0
+                      launched = "homing(穿透必中,零碰撞)"
                     elseif water_target then
                       -- v50.34(飞行trace实锤, 回退v49.8已实证的瞬到): v50.33解算
                       --   弹道数学正确但引擎不给力 —— 这颗球的ProjectileMovement前
