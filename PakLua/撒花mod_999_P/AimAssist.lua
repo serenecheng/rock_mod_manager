@@ -1477,7 +1477,8 @@ local function hook_throwcls(api, cls)
                       src = isAuto and "自动" or "手动" }
         if PENETRATE then
           pcall(function()
-            preBallVo:SetActorEnableCollision(false)  -- 清理必中同款: 飞行途中碰撞全关(穿树/穿云/穿战斗场景)
+            local v2 = preBallVo.viewObj or preBallVo
+            v2:SetActorEnableCollision(false)  -- 清理必中同款: 作用于viewObj, 飞行途中碰撞全关(穿树/穿云/穿战斗场景)
           end)
         end
         aim_log(string.format("飞行#%d 开始(OnThrow钩子/%s%s)",
@@ -2613,8 +2614,9 @@ function M.init(api)
           fp.ended = true
           if PENETRATE then
             pcall(function()
-              if _G.UE.UObject.IsValid(vo) then
-                vo:SetActorEnableCollision(true)  -- 飞行结束恢复碰撞(未命中的球正常落地)
+              local v2 = vo.viewObj or vo
+              if _G.UE.UObject.IsValid(v2) then
+                v2:SetActorEnableCollision(true)  -- 飞行结束恢复碰撞(未命中的球正常落地)
               end
             end)
           end
