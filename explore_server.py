@@ -2727,6 +2727,15 @@ function applyData(d, via){ // 数据落地: REST poll与WS推送(11-28 WS化)�
     if(d.web) syncWeb(d.web);
     if(typeof d.weback==='string' && d.weback && d.weback!==lastAck){ lastAck=d.weback; toastAck(d.weback); }
     if(typeof d.nature==='string') renderNature(d.nature); // renderNature自带natLast去重(L2083)
+    if(d.pakheal){ // [v1.1.1] pak自愈挂起 → 网页弹错误提示(数量变化才弹)
+      const n=d.pakheal.n||0;
+      if(n>0 && n!==lastPakHealN){
+        toastAck('⚠ 有 '+n+' 个 mod 文件未能更新(游戏运行中锁文件) — 关闭游戏后约30秒自动补齐，补齐前请重启游戏再测试');
+      } else if(n===0 && lastPakHealN>0){
+        toastAck('✅ 之前未能更新的 mod 文件已自动补齐 — 重启游戏生效');
+      }
+      lastPakHealN=n;
+    }
     if(d.fpsmon) syncFps(d.fpsmon);
     player=d.player;
     pets=d.pets||[];
@@ -3134,7 +3143,7 @@ for(const k in webIds){ $(webIds[k]).onclick=()=>{ const b=$(webIds[k]); const o
 $('btnHome').onclick=()=>{ toastAck('灵感收集: 已触发(看游戏内提示)');
   const hb={home_run:1}; const hu=viewUid(); if(hu) hb.uid=hu;
   fetch('/cfg/web',{method:'POST',body:JSON.stringify(hb)}); };
-let natLast='';
+let lastPakHealN = 0;  // pak自愈挂起数(网页弹提示去重)
 function natColored(t){ // 11-29用户: 性格改三行布局 —— 性格名垂直居中于 "+项" "-项" 之间
   // 输入 "踏实+生命-速度" → 左列性格名(居中) / 右列两行(+绿 -红)
   const s=esc(t||'?');
@@ -6995,6 +7004,7 @@ def data_payload(light):
         "web": web_sw(),
         "weback": web_ack(),
         "nature": read_nature(),
+        "pakheal": {"n": len(_PAK_HEAL["pending"]), "files": _PAK_HEAL["pending"][:8]},
         "fpsmon": read_fpsmon(),
         "build": BUILD_ID,
         "sh": slow_sig(),
@@ -7779,6 +7789,9 @@ def _kill_port_holders(port):
     return killed
 
 
+_PAK_HEAL = {"pending": [], "last_try": 0.0}  # 锁文件未能更新的pak文件(游戏运行中), 网页弹提示+定时重试
+
+
 def _sha1f(fp):
     import hashlib
     h = hashlib.sha1()
@@ -7811,11 +7824,16 @@ def pak_selfheal():
                     continue
                 try:
                     if os.path.isfile(dst) and _sha1f(dst) == _sha1f(src):
+                        if f in _PAK_HEAL["pending"]:
+                            _PAK_HEAL["pending"].remove(f)
                         continue
                     shutil.copyfile(src, dst)
                     fixed.append(f)
+                    if f in _PAK_HEAL["pending"]:
+                        _PAK_HEAL["pending"].remove(f)
                 except OSError:
-                    pass  # 游戏运行锁文件 → 下次启动再补
+                    if f not in _PAK_HEAL["pending"]:
+                        _PAK_HEAL["pending"].append(f)  # 游戏运行锁文件 → 挂起, watchdog定时重试
         if fixed:
             _p("pak自愈: 已更新 %d 个文件 (%s)" % (len(fixed), ", ".join(sorted(set(fixed))[:6])))
     except Exception:
@@ -7901,6 +7919,27 @@ def main():
         warned = False
         while True:
             time.sleep(2)
+            # [v1.1.1] pak自愈重试: 游戏关闭(锁解除)后自动补齐挂起文件
+            if _PAK_HEAL["pending"] and time.time() - _PAK_HEAL["last_try"] > 30:
+                _PAK_HEAL["last_try"] = time.time()
+                try:
+                    gm = game_mods_dir()
+                    still = []
+                    for f in list(_PAK_HEAL["pending"]):
+                        src = os.path.join(PAKS_DIR, f)
+                        dst = os.path.join(gm, f)
+                        try:
+                            if os.path.isfile(src):
+                                shutil.copyfile(src, dst)
+                            else:
+                                still.append(f)
+                        except OSError:
+                            still.append(f)
+                    if len(still) < len(_PAK_HEAL["pending"]):
+                        _p("pak自愈: 补齐 %d 个文件" % (len(_PAK_HEAL["pending"]) - len(still)))
+                    _PAK_HEAL["pending"] = still
+                except Exception:
+                    pass
             if LAST_SEEN is not None and time.time() - LAST_SEEN > PAGE_TIMEOUT:
                 if not warned:
                     warned = True
