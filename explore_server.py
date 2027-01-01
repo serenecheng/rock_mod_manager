@@ -2727,6 +2727,10 @@ function applyData(d, via){ // 数据落地: REST poll与WS推送(11-28 WS化)�
     if(d.web) syncWeb(d.web);
     if(typeof d.weback==='string' && d.weback && d.weback!==lastAck){ lastAck=d.weback; toastAck(d.weback); }
     if(typeof d.nature==='string') renderNature(d.nature); // renderNature自带natLast去重(L2083)
+    if(d.update && d.update.latest && updateToastTag !== d.update.latest){ // [v1.1.1] 在线更新提示(仅告知, 不自动下载)
+      updateToastTag = d.update.latest;
+      toastAck('🚀 发现新版本 ' + d.update.latest + ' (当前 v' + d.update.cur + ') — GitHub Releases 页面可下载更新包');
+    }
     if(d.pakheal){ // [v1.1.1] pak自愈挂起 → 网页弹错误提示(数量变化才弹)
       const n=d.pakheal.n||0;
       if(n>0 && n!==lastPakHealN){
@@ -3144,6 +3148,7 @@ $('btnHome').onclick=()=>{ toastAck('灵感收集: 已触发(看游戏内提示)
   const hb={home_run:1}; const hu=viewUid(); if(hu) hb.uid=hu;
   fetch('/cfg/web',{method:'POST',body:JSON.stringify(hb)}); };
 let lastPakHealN = 0;  // pak自愈挂起数(网页弹提示去重)
+let updateToastTag = null;  // 在线更新提示去重(按tag)
 function natColored(t){ // 11-29用户: 性格改三行布局 —— 性格名垂直居中于 "+项" "-项" 之间
   // 输入 "踏实+生命-速度" → 左列性格名(居中) / 右列两行(+绿 -红)
   const s=esc(t||'?');
@@ -7005,6 +7010,7 @@ def data_payload(light):
         "weback": web_ack(),
         "nature": read_nature(),
         "pakheal": {"n": len(_PAK_HEAL["pending"]), "files": _PAK_HEAL["pending"][:8]},
+        "update": {"latest": _UPDATE["latest"], "cur": _UPDATE["cur"], "url": _UPDATE["url"]},
         "fpsmon": read_fpsmon(),
         "build": BUILD_ID,
         "sh": slow_sig(),
@@ -7791,6 +7797,42 @@ def _kill_port_holders(port):
 
 _PAK_HEAL = {"pending": [], "last_try": 0.0}  # 锁文件未能更新的pak文件(游戏运行中), 网页弹提示+定时重试
 
+APP_VERSION = "1.1.1"  # [v1.1.1] 每次发版同步改 (zip名/Release tag同源)
+_UPDATE = {"latest": None, "cur": APP_VERSION, "url": None, "at": 0.0}
+
+
+def _check_update():
+    """[v1.1.1] 在线更新检查: GitHub Releases latest 与 APP_VERSION 比数字版本;
+    仅记录并经/data告知网页, 不自动下载. 离线/超时静默."""
+    try:
+        import urllib.request as _u
+        req = _u.Request(
+            "https://api.github.com/repos/windhide/rock_mod_manager/releases/latest",
+            headers={"User-Agent": "rock_mod_manager"})
+        d = json.load(_u.urlopen(req, timeout=10))
+        tag = str(d.get("tag_name") or "")
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
+        cm = re.match(r"(\d+)\.(\d+)\.(\d+)", APP_VERSION)
+        if m and cm:
+            new_ver = tuple(int(x) for x in m.groups())
+            cur_ver = tuple(int(x) for x in cm.groups())
+            _UPDATE["latest"] = tag
+            _UPDATE["url"] = d.get("html_url") or ""
+            if new_ver > cur_ver:
+                _UPDATE["latest"] = tag  # 仅当比当前新才保留(否则置None由cur兜底)
+            else:
+                _UPDATE["latest"] = None
+            _UPDATE["at"] = time.time()
+    except Exception:
+        pass
+
+
+def _update_loop():
+    time.sleep(5)
+    while True:
+        _check_update()
+        time.sleep(6 * 3600)
+
 
 def _sha1f(fp):
     import hashlib
@@ -7959,6 +8001,7 @@ def main():
                 warned = False
 
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=_update_loop, daemon=True, name="update-check").start()  # [v1.1.1] 在线更新检查
     start_fg_watch()  # v4: 前台窗口进程名检测, 写fg=供mod权威判前后台(11-27优化)
     # [多开v2] pending uid 轮询: 建uid目录树+迁移+记名字+ACTIVE_ROOT切换 (v1曾误挂在
     # trigger_reset 里只在点"重置探索进度"后才启动 → 移到服务启动即开)
