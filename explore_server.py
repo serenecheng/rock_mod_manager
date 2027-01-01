@@ -169,15 +169,53 @@ def evo_chain(name):
             v = PETINFO.get(i)
             if v:
                 nm[i] = v[5]
+            # [S6 12-31] 双字段合并walk:
+            #   evolution_pet_id = 逐级目标id(老数据); pet_evolution_id = 设计线组号
+            #   (S6新宠老字段=None; 线号非目标id — 线32成员=护主犬+音速犬实证) →
+            #   同线成员互连成链
             for t in (r.get("evolution_pet_id") or []):
                 t = str(t)
                 if t in rows:
                     fwd.setdefault(i, []).append(t)
+        # 设计线并查集: 宠可属多条线(小灵面=[27,217] 分叉变异), 共享任一线id
+        # 即同链(传递闭包) — 组号拼接会把桥接宠拆成两组(实测灵面家族分裂)
+        lparent = {}
+
+        def lfind(x):
+            lparent.setdefault(x, x)
+            while lparent[x] != x:
+                lparent[x] = lparent[lparent[x]]
+                x = lparent[x]
+            return x
+
+        pet_lines = {}
+        for i, r in rows.items():
+            ids = [str(x) for x in (r.get("pet_evolution_id") or [])
+                   if str(x).isdigit()]
+            if not ids:
+                continue
+            for x in ids[1:]:
+                ra, rb = lfind(ids[0]), lfind(x)
+                if ra != rb:
+                    lparent[ra] = rb
+            pet_lines[i] = ids
+        groups = {}
+        for i, ids in pet_lines.items():
+            groups.setdefault(lfind(ids[0]), []).append(i)
+        for members in groups.values():
+            if len(members) < 2:
+                continue
+            for i in members:
+                for j in members:
+                    if i != j and j not in fwd.get(i, []):
+                        fwd.setdefault(i, []).append(j)
         bwd = {}
         for i, ts in fwd.items():
             for t in ts:
                 bwd.setdefault(t, []).append(i)
-        _EVO = {}
+        # 连通分量 → 同名归并: S6变体数据行(不同id同名, 鸭吉吉x6/暗影灵面x2等)
+        # 各带独立设计线 → 结构上不连通, 按名字归并(同名=同物种=用户视角同链)
+        comps = {}
         for i in rows:
             seen = {i}
             stack = [i]
@@ -187,16 +225,33 @@ def evo_chain(name):
                     if y not in seen:
                         seen.add(y)
                         stack.append(y)
+            comps.setdefault(min(seen), set()).update(seen)
+        byname = {}
+        for root, mem in comps.items():
+            for m in mem:
+                n = (rows.get(m) or {}).get("name") or nm.get(m)
+                if n:
+                    byname.setdefault(n, set()).add(root)
+        for n, roots in list(byname.items()):
+            if len(roots) > 1:
+                allm = set()
+                for r2 in roots:
+                    allm |= comps.get(r2, set())
+                merged = min(allm)
+                for r2 in roots:
+                    if r2 != merged:
+                        comps[merged] |= comps.pop(r2, set())
+        _EVO = {}
+        for root, mem in comps.items():
             names = []
-            for m in sorted(seen, key=lambda m: (rows[m].get("stage") or 1, int(m))):
-                if nm.get(m) and nm[m] not in names:
-                    names.append(nm[m])
-            base = nm.get(i)
+            for m in sorted(mem, key=lambda m: (rows[m].get("stage") or 1, int(m))):
+                n = (rows.get(m) or {}).get("name") or nm.get(m)
+                if n and n not in names:
+                    names.append(n)
             if names:
-                # root=链头(最低stage=base形态): 链内每个成员都映射到同一root, 页面才按链group by
                 head = names[0]
                 stem = ""
-                for m in sorted(seen, key=lambda m: (rows[m].get("stage") or 1, int(m))):
+                for m in sorted(mem, key=lambda m: (rows[m].get("stage") or 1, int(m))):
                     v = PETINFO.get(m)
                     if v and nm.get(m):
                         stem = v[0]
