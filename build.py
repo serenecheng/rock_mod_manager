@@ -130,11 +130,15 @@ def build(profile):
     shutil.rmtree(_stage, ignore_errors=True)
     os.makedirs(_stage, exist_ok=True)
     for d in os.listdir(os.path.join(ROOT, "PakLua")):
-        if d in LOCAL_ONLY:
-            continue
+        if d in LOCAL_ONLY or d in ("_private", "__pycache__", "build_paks.py"):
+            continue  # 开发文件/本地目录不随包携带
         _s = os.path.join(ROOT, "PakLua", d)
         _d = os.path.join(_stage, d)
-        (shutil.copytree if os.path.isdir(_s) else shutil.copy2)(_s, _d)
+        if os.path.isdir(_s):
+            shutil.copytree(_s, _d,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        else:
+            shutil.copy2(_s, _d)
     # bank 随包携带: 过滤拷贝, 本地专属探针 pak 不进发布包
     _bk_stage = os.path.join(ROOT, "build", "bank_stage")
     shutil.rmtree(_bk_stage, ignore_errors=True)
