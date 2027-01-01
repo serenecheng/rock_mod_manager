@@ -124,9 +124,14 @@ function M.init(api)
   -- v2网页化: 战斗内持续把敌方(名字|性格)写 config/Nature.txt(内容不变不重写,
   -- 脱战清空), 网页悬浮窗实时显示; 游戏内热键左Alt已移除.
   local function NAT()
-    return (_G.ROCO_CFG_DIR or (((type(os) == "table" and type(os.getenv) == "function")
-      and os.getenv("USERPROFILE")) or "C:/Users/WindH"))
-      .. "/config/Nature.txt"
+    -- [多开v2修复] CFG_DIR 本身就是 config 目录 → 直接拼文件名;
+    -- 兜底(未登录且CFG_DIR为nil)才用旧根路径
+    local base = _G.ROCO_CFG_DIR
+    if not base then
+      base = (((type(os) == "table" and type(os.getenv) == "function")
+        and os.getenv("USERPROFILE")) or "C:/Users/WindH") .. "/Desktop/rocomods/config"
+    end
+    return base .. "/Nature.txt"
   end
   local last_w = "\0" -- 哨兵: 永不等于真实内容
   local nv_n = 0
@@ -136,8 +141,14 @@ function M.init(api)
       return
     end
     local lines = {}
+    if nv_n % 1500 == 1 then
+      local ib = in_battle()
+      local ep = ib and #enemy_pets() or -1
+      beacon(string.format("NV\231\170\146\230\150\173: in_battle=%s ep=%d bm=%s", tostring(ib), ep, type(_G.BattleManager)), true)
+    end
     if in_battle() then
-      for _, pet in ipairs(enemy_pets()) do
+      local ep = enemy_pets()
+      for _, pet in ipairs(ep) do
         local ok, r = try(function()
           local bc = pet.card.petInfo.battle_common_pet_info
           if not bc then
@@ -234,7 +245,7 @@ function M.init(api)
     end
     last_w = txt
     pcall(function()
-      local f = io.open(NAT, "w")
+      local f = io.open(NAT(), "w")
       if f then
         f:write(txt)
         f:close()
