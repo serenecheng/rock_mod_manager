@@ -1514,6 +1514,7 @@ HTML = """<!DOCTYPE html>
     <span class="dtab" data-t="chess">清理奇遇设置</span>
     <span class="dtab" data-t="flower">自动花种设置</span>
     <span class="dtab" data-t="friend">牵手挂机设置</span>
+    <span class="dtab" data-t="remote">远程购买</span>
     <select id="cfguidSel" data-tip="配置归属账号(多开隔离): 当前活跃=跟随最新登录客户端" style="margin-left:auto;align-self:center;padding:3px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(22,32,47,.6);color:var(--tx2);font-size:11px;max-width:130px;display:none"></select>
   </div>
   <div class="dbody" id="dbody"></div>
@@ -3063,7 +3064,7 @@ const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function dfoot(m){$('dfoot').textContent=m||'';}
 
-const CFG_FILES={aim:'AimFilter.txt',chess:'ChessSweep.txt',flower:'FlowerSweep.txt',friend:'FriendAFK.txt',uid:'UidText.txt'};
+const CFG_FILES={aim:'AimFilter.txt',chess:'ChessSweep.txt',flower:'FlowerSweep.txt',friend:'FriendAFK.txt',uid:'UidText.txt',remote:'RemoteShop.txt'};
 let cfgData=null, curTab=null, statsData=null, statsTimer=null, statsSub='catch';
 let CURUID=null; // 当前活跃客户端 uid
 let CURNAME=null; // 当前活跃客户端名字
@@ -3086,7 +3087,7 @@ function openDrawer(tab){
   dr.classList.add('open'); curTab=tab; drawerFollow(true); uiAnim(340);
   document.querySelectorAll('.dtab').forEach(t=>t.classList.toggle('on',t.dataset.t===tab));
   const cs=$('cfguidSel'); // [多开v2] uid选择器只在配置类tab显示
-  if(cs) cs.style.display=['aim','chess','flower','friend'].indexOf(tab)>=0?'':'none';
+  if(cs) cs.style.display=['aim','chess','flower','friend','remote'].indexOf(tab)>=0?'':'none';
   if(tab==='stats'){
     renderStats();
   }else if(tab==='owl'){
@@ -4116,6 +4117,7 @@ async function renderCfg(tab){
   else if(tab==='chess') renderChess(cfgData.files[CFG_FILES.chess]);
   else if(tab==='flower') renderFlower(cfgData.files[CFG_FILES.flower]);
   else if(tab==='friend') renderFriend(cfgData.files[CFG_FILES.friend]);
+  else if(tab==='remote') renderRemoteShop(cfgData.files[CFG_FILES.remote]);
 }
 
 /* ---- header: 清理(无确认)/打开目录/自动视角 ---- */
@@ -4140,6 +4142,30 @@ $('btnCleanCrash').onclick=function(){doClean('crash',this);};
 $('btnOpenCfg').onclick=()=>fetch('/opendir',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(cfgUid()?{uid:cfgUid()}:{})});
 /* 视角跟随全自动(无按钮): 拖底图释放, 停5s回锁 — 处理器在cv mousedown/mousemove/mouseup */
+
+/* ---- 远程购买 RemoteShop.txt ---- */
+function renderRemoteShop(e){
+  const k=(e&&e.keys)||{};
+  const num1=(k.ball==='100985'&&k.num)?k.num:'1';
+  const num2=(k.ball==='100003'&&k.num)?k.num:'1';
+  $('dbody').innerHTML=`
+<div class="card"><h4>远程购买 <span class="unit">不用走到商店 NPC，直接发商店购买请求</span></h4>
+  <div class="frow"><label class="gl">S6 赛季球 · 棉棉球 (100985)</label>
+    <span class="ctl"><input type="text" id="c_rsnum1" value="${esc(num1)}"><span class="unit">个 · 单次最多99，超出自动分批</span></span>
+    <span class="ctl"><button class="mini" onclick="doRemoteBuy(100985,'c_rsnum1')">购买</button></span></div>
+  <div class="frow"><label class="gl">高级咕噜球 (100003)</label>
+    <span class="ctl"><input type="text" id="c_rsnum2" value="${esc(num2)}"><span class="unit">个 · 单次最多999，超出自动分批</span></span>
+    <span class="ctl"><button class="mini" onclick="doRemoteBuy(100003,'c_rsnum2')">购买</button></span></div>
+  <div class="unit">每批之间间隔 0.9 秒；购买结果看游戏提示/日志。</div>
+</div>`;
+}
+async function doRemoteBuy(ball,numid){
+  const b=String(ball||'');
+  const n=(numid&&$(numid))?$(numid).value.trim():'1';
+  if(!b){ dfoot('缺球ID'); return; }
+  const err=await postJson('/shopbuy',{ball:b,num:n,uid:cfgUid()});
+  dfoot(err?('远程购买失败: '+err):('已发送远程购买('+b+')，约1~2秒后看游戏提示/日志'));
+}
 
 /* ---- 瞄准过滤 AimFilter.txt ---- */
 function renderAim(e){
@@ -6357,6 +6383,7 @@ SCHEMA_KEYS = {
                        "act_normal", "sweep_kinds"},
     "FlowerSweep.txt": {"escape_shiny", "max_catch", "pace"},
     "UidText.txt": {"uid_text"},
+    "RemoteShop.txt": {"ball", "shop_id", "goods_id", "num", "token"},
     "FriendAFK.txt": {"pace", "cancel_delay", "follow_fight", "follow_flee",
                       "shell_juneng", "escape_to"},
 }
@@ -6438,6 +6465,28 @@ def save_schema_cfg(fname, updates, uid=None):
             lines.append("%s=%s" % (k, v))
     _write_lines(path, lines)
     return None
+
+
+def write_remote_shop(d):
+    """远程购买: 写 RemoteShop.txt. ball/num/shop_id/goods_id + token=当前毫秒(变化触发)"""
+    ball = str(d.get("ball", "")).strip()
+    num = str(d.get("num", "1")).strip()
+    shop_id = str(d.get("shop_id", "")).strip()
+    goods_id = str(d.get("goods_id", "")).strip()
+    for label, val in (("ball", ball), ("shop_id", shop_id), ("goods_id", goods_id)):
+        if val and not val.isdigit():
+            return "%s 要数字, 现在是: %r" % (label, val)
+    if num:
+        if not num.isdigit() or int(num) <= 0:
+            return "num 要正整数, 现在是: %r" % num
+    else:
+        num = "1"
+    if not ball and not (shop_id and goods_id):
+        return "要填 ball(球ID) 或 shop_id+goods_id"
+    return save_schema_cfg("RemoteShop.txt", {
+        "ball": ball, "num": num, "shop_id": shop_id, "goods_id": goods_id,
+        "token": "%d" % int(time.time() * 1000),
+    })
 
 
 def _num_ok(s):
@@ -7343,6 +7392,17 @@ class H(BaseHTTPRequestHandler):
                 self._json({"err": "bad request"}, 400)
                 return
             err = save_schema_cfg(d["file"], {str(k): str(v) for k, v in d["set"].items()}, d.get("uid"))
+            self._json({"err": err}, 400 if err else 200)
+        elif p == "/shopbuy":  # 远程购买: 写 RemoteShop.txt(ball/num/shop_id/goods_id + token)
+            d = self._body() or {}
+            vuid = d.get("uid") or None
+            if vuid:
+                _push_root(vuid)
+            try:
+                err = write_remote_shop(d)
+            finally:
+                if vuid:
+                    _pop_root()
             self._json({"err": err}, 400 if err else 200)
         elif p == "/huntclr":  # 清空狩猎统计(截断hunt.jsonl; 网页端同时重置本地状态)
             vuid = _view_uid(self.path)
