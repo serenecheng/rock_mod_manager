@@ -3364,13 +3364,11 @@ function renderStats(){
   foldIds.forEach(id=>{const el=document.getElementById(id); if(el) foldOpen[id]=el.open;});
   if(!statsData){d.innerHTML='加载中...'; return;}
   const c=statsData.catch, g=statsData.gather;
-  const dk=statsData.dice||{npcs:0,faces:[]};
   const rate=c.attempts?(100*c.ok/c.attempts).toFixed(1)+'%':'—';
   const sp=Object.entries(c.species).map(([k,v])=>`<span class="tag">${esc(k)} ×${v}</span>`).join('')||'—';
   const natArr=Object.entries(c.natures).sort((a,b)=>b[1]-a[1]);
   const nat=natArr.map(([k,v])=>`<span class="tag">${esc(k)} ${v}</span>`).join('')||'—';
   const natPie=natArr;
-  const dicePie=dk.faces;
   const GSYM={'公':['♂','#5ab3ff'],'母':['♀','#ff8fb8']};
   const genArr=Object.entries(c.genders||{}).sort((a,b)=>b[1]-a[1]);
   const gen=genArr.map(([k,v])=>{const s=GSYM[k]||[esc(k),'inherit'];
@@ -3390,29 +3388,48 @@ function renderStats(){
       `<div class="gsub">${esc(n)} <em>${q}</em><span class="note">${cnt}次</span></div>`).join('')
   ).join('');
   const gtree=(groups+items)||'—';
-  const SUBS=[['catch','捕捉'],['gather','采集'],['dice','龙龙骰']];
-  if(statsSub==='knights') statsSub='catch';
+  const SUBS=[['catch','捕捉'],['gather','采集'],['enc','奇遇']];
+  if(statsSub==='knights'||statsSub==='dice') statsSub='catch';
   let body='';
   if(statsSub==='gather'){
     body=`<div class="sect">采集汇总</div>
      <div class="kpi">会话 <b>${g.sessions}</b> · 物品 <b>${g.items.length+(g.groups||[]).length}</b> 种</div>
      <div class="rlist">${gtree}</div>`;
-  }else if(statsSub==='dice'){
-    body=`<div class="sect">龙龙骰词条</div>
-     <div class="kpi">骰子 <b>${dk.npcs}</b> 颗 · 词条 <b>${dk.faces.reduce((s,e)=>s+e[1],0)}</b> 次 · <b>${dk.faces.length}</b> 种 <span class="note">(每颗骰只计最终能获得的1个选取面)</span></div>
-     <div class="pieflex"><canvas id="pieDice" width="150" height="150"></canvas><div class="pieleg">${legendHtml(dicePie)}</div></div>`;
+  }else if(statsSub==='enc'){
+    const mi=(a)=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+    const f1=(v)=>v==null?'—':(Math.round(v*10)/10);
+    const pc=(n,t)=>t>0?(100*n/t).toFixed(1)+'%':'—';
+    const since=hunt.starSinceKn;
+    const sinceTxt=(since===null||since===undefined)?'—':since;
+    const perCap=(since>0&&hunt._knCaps>0)?Math.round(since/hunt._knCaps):null;
+    const sIv=hunt.starIntervals, ivs=hunt.intervals, du=hunt.durs;
+    const sAvg=mi(sIv), sLast=sIv.length?sIv[sIv.length-1]:null;
+    const iAvg=mi(ivs), iLast=ivs.length?ivs[ivs.length-1]:null;
+    const dAvg=mi(du), dLast=du.length?du[du.length-1]:null;
+    const dMin=du.length?Math.min(...du):null, dMax=du.length?Math.max(...du):null;
+    const syLast=hunt.shinies.length?hunt.shinies[hunt.shinies.length-1]:null;
+    const fmtTs=(t)=>{const dt=new Date(t*1000);const p=n=>String(n).padStart(2,'0');
+      return (dt.getMonth()+1)+'-'+p(dt.getDate())+' '+p(dt.getHours())+':'+p(dt.getMinutes());};
+    const morphRows=[['异色',hunt.sy,hunt.syToday],['奇异',hunt.fq,0],
+      ['污染',hunt.np,0],['混乱',hunt.ch,0],['炫彩',hunt.gl,0]].map(([nm,v,td])=>
+      `<div>${nm} <em>${v}</em> <span class="note">${pc(v,hunt.cap)}${td?(' · 今日'+td):''}</span></div>`).join('');
+    body=`<div class="sect">奇遇概览<button id="btnHuntClr" class="tbtn2" style="float:right;padding:1px 10px;font-size:11px;margin-top:-2px">重置</button></div>
+     <div class="kpi">出现 <b>${hunt.kn_in}</b> 次 · 清理 <b>${hunt.kn_out}</b> 次 · 今日清理 <b>${hunt.knOutToday}</b> 次</div>
+     <div class="sect">星光</div>
+     <div class="kpi">本轮 <b>${sinceTxt}</b> · 只均 <b>${perCap==null?'—':perCap}</b> <span class="note">本轮已抓 ${hunt._knCaps||0} 只</span></div>
+     <div class="kpi">今日 <b>${hunt.starToday||0}</b> · 进度 <b>${hunt.starProg||0}</b> · 效率 <b>${hunt.starEff||0}</b> <span class="note">最近一只 +${hunt.starLast||0}</span></div>
+     <div class="rlist">
+       <div>星光/奇遇 <em>${f1(sAvg)}</em> <span class="note">上次 ${sLast==null?'—':sLast} · 样本 ${sIv.length}</span></div>
+       <div>只/奇遇 <em>${f1(iAvg)}</em> <span class="note">上次 ${iLast==null?'—':iLast} · 样本 ${ivs.length}</span></div>
+     </div>
+     <div class="sect">清理速度</div>
+     <div class="kpi">均值 <b>${f1(dAvg)}s</b> · 最近 <b>${dLast==null?'—':dLast+'s'}</b> <span class="note">最快 ${dMin==null?'—':dMin+'s'} · 最慢 ${dMax==null?'—':dMax+'s'} · 战斗清理 ${du.length} 次</span></div>
+     <div class="sect">形态计数</div>
+     <div class="kpi">捕捉 <b>${hunt.cap}</b> 只 · 今日 <b>${hunt.capToday}</b> 只${syLast?` · 最近异色 <span class="note">${fmtTs(syLast.t)}</span>`:''}</div>
+     <div class="rlist">${morphRows}</div>`;
   }else{
     body=`<div class="sect">捕捉统计</div>
      <div class="kpi">成功 <b>${c.ok}</b> / 投球 ${c.attempts} (成功率 ${rate}) · 变异 <b>${c.shiny}</b></div>
-     <div class="sect">形态计数<button id="btnHuntClr" class="tbtn2" style="float:right;padding:1px 10px;font-size:11px;margin-top:-2px">重置</button></div>
-     <div class="kpi">捕捉 <b>${hunt.cap}</b> 只 · 今日 <b>${hunt.capToday}</b></div>
-     <div class="rlist">
-       <div>异色 <em>${hunt.sy}</em> <span class="note">今日${hunt.syToday}</span></div>
-       <div>奇异 <em>${hunt.fq}</em></div>
-       <div>污染 <em>${hunt.np}</em></div>
-       <div>混乱 <em>${hunt.ch}</em></div>
-       <div>炫彩 <em>${hunt.gl}</em></div>
-     </div>
      <div class="sect">捕捉精灵</div><div>${sp}</div>
      <div class="sect">性别分布</div><div>${gen}</div>
      <div class="sect">性格分布</div><div>${nat}</div>
@@ -3432,7 +3449,6 @@ function renderStats(){
   const ban=d.querySelector('#btnAbNone'); if(ban) ban.onclick=()=>{abHideNone=!abHideNone; renderStats();};
   foldIds.forEach(id=>{const el=document.getElementById(id); if(el&&foldOpen[id]) el.open=true;});
   if(statsSub==='catch'){drawPie('pieNat',natPie); drawPie('pieAb',abPie);}
-  else if(statsSub==='dice') drawPie('pieDice',dicePie);
 }
 
 /* ---- 饼图: 无依赖canvas, 扇区+中心孔; 图例=色点+名+次数+占比 ---- */
