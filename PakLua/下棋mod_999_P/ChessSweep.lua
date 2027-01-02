@@ -825,6 +825,19 @@ function M.init(api)
   local function enemy_name()
     local en = enemy_nature()
     local base = en and en.base
+    -- 破壳瞬间 pawn 的 base_conf_id 可能还停在记忆壳(9010 美好的记忆等),
+    -- 壳破事件(ST.flags)里的 base_conf_id 才是真身图鉴id → 预留明细/提示显示真正精灵名
+    local fb = ST.flags and ST.flags.ok and tonumber(ST.flags.base) or nil
+    if fb then
+      local okf, fname = pcall(function()
+        local c = _G.DataConfigManager:GetPetbaseConf(fb)
+        return c and c.name or nil
+      end)
+      if okf and type(fname) == "string" and fname ~= ""
+          and nil == fname:find("记忆", 1, true) then
+        return fname
+      end
+    end
     if not base then
       return nil
     end
