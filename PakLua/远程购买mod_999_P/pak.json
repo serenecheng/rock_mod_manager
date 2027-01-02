@@ -1,0 +1,10 @@
+{
+  "pak": "远程购买mod_999_P.pak",
+  "mod_id": "remote-shop",
+  "main": {
+    "file": "RemoteShop.lua",
+    "inner": "NRC/Content/ScriptC/RocoMods/RemoteShop.luac"
+  },
+  "extra": [],
+  "init_extra": true
+}

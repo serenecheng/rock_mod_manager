@@ -1721,7 +1721,8 @@ local RK_OK, RK_ERR = xpcall(function()
     "GatherMap",
     "FPSMonitor",
     "OwlTeleport",
-    "HatchSkip"
+    "HatchSkip",
+    "RemoteShop"
   }) do
   pcall(function()
     local okp, mp = pcall(require, "RocoMods." .. "Enc" .. "Probe")
