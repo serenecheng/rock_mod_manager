@@ -3426,7 +3426,11 @@ function renderStats(){
      <div class="kpi">均值 <b>${f1(dAvg)}s</b> · 最近 <b>${dLast==null?'—':dLast+'s'}</b> <span class="note">最快 ${dMin==null?'—':dMin+'s'} · 最慢 ${dMax==null?'—':dMax+'s'} · 战斗清理 ${du.length} 次</span></div>
      <div class="sect">形态计数</div>
      <div class="kpi">捕捉 <b>${hunt.cap}</b> 只 · 今日 <b>${hunt.capToday}</b> 只${syLast?` · 最近异色 <span class="note">${fmtTs(syLast.t)}</span>`:''}</div>
-     <div class="rlist">${morphRows}</div>`;
+     <div class="rlist">${morphRows}</div>
+     <div class="sect">性格分布</div><div>${nat}</div>
+     <details class="fold" id="foldNat"><summary>占比图</summary>
+      <div class="pieflex"><canvas id="pieNat" width="150" height="150"></canvas><div class="pieleg">${legendHtml(natPie)}</div></div>
+     </details>`;
   }else{
     body=`<div class="sect">捕捉统计</div>
      <div class="kpi">成功 <b>${c.ok}</b> / 投球 ${c.attempts} (成功率 ${rate}) · 变异 <b>${c.shiny}</b></div>
@@ -3449,6 +3453,7 @@ function renderStats(){
   const ban=d.querySelector('#btnAbNone'); if(ban) ban.onclick=()=>{abHideNone=!abHideNone; renderStats();};
   foldIds.forEach(id=>{const el=document.getElementById(id); if(el&&foldOpen[id]) el.open=true;});
   if(statsSub==='catch'){drawPie('pieNat',natPie); drawPie('pieAb',abPie);}
+  else if(statsSub==='enc') drawPie('pieNat',natPie);
 }
 
 /* ---- 饼图: 无依赖canvas, 扇区+中心孔; 图例=色点+名+次数+占比 ---- */
